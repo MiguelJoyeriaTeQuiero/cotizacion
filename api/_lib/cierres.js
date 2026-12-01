@@ -5,21 +5,59 @@
 // lo pone el servidor con las fórmulas publicadas y la cotización del momento.
 //
 // En esta fase toda solicitud la confirma una persona de TQM. Mientras espera,
-// el precio queda reservado el tiempo que diga la ficha del cliente.
+// el precio queda reservado. La reserva no caduca: es política de la casa que
+// el precio de la solicitud valga hasta que TQM decida.
+//
+// Dos personas pueden tocar el mismo cierre a la vez, y dos tiendas pueden
+// pedir en el mismo segundo. Por eso cada cambio de un cierre se hace por
+// turnos (uno por cierre) y cada cambio de las listas, también (uno para todas):
+// sin turno, la segunda escritura pisaba la primera.
 
 import { redis, hasStorage, getFormulas } from './store.js'
-import { gradePrice, refreshSecondsOf } from './defaults.js'
+import { gradePrice, refreshSecondsOf, enCierre } from './defaults.js'
 import { resolveMarket } from './market.js'
+import { enCanarias } from './horario.js'
+import { conTurno, Ocupado } from './turnos.js'
+
+// Lo que pide la tienda al enviar el lote. Las dos fijan el precio por gramo
+// en ese momento; «adelanto» dice además que quiere cobrar antes de que el
+// metal llegue o se ensaye. Las condiciones se hablan por teléfono.
+export const MODALIDADES = {
+  cierre: 'Cerrar metal',
+  adelanto: 'Pedir adelanto',
+}
+
+/** La modalidad que manda el portal, o null si no es ninguna de las dos. */
+export function leerModalidad(valor) {
+  const m = String(valor ?? '').trim().toLowerCase()
+  return Object.hasOwn(MODALIDADES, m) ? m : null
+}
 
 const K = {
   cierre: (ref) => `tqm:cierre:${ref}`,
-  indice: 'tqm:cierres:indice',
-  contador: (dia) => `tqm:cierres:seq:${dia}`,
+  // Contador de la referencia: uno por año y sin caducidad.
+  serie: (anio) => `tqm:cierres:serie:${anio}`,
+  // Turnos: uno por cierre para decidir, y uno para tocar las listas.
+  turno: (ref) => `tqm:cierres:turno:${ref}`,
+  turnoListas: 'tqm:cierres:turno:listas',
+  // Las listas que se pintan. Ninguna se recorta: las pendientes, el
+  // histórico de cada mes y lo de cada tienda.
+  pendientes: 'tqm:cierres:pendientes',
+  mes: (mes) => `tqm:cierres:mes:${mes}`,
+  meses: 'tqm:cierres:meses',
+  cliente: (id) => `tqm:cierres:cliente:${id}`,
 }
 
-// Los cierres antiguos siguen guardados uno a uno; lo que se recorta es la
-// lista que se pinta en pantalla.
-const INDICE_MAX = 300
+// La «w» del final dice que el cierre viene de la web (el portal).
+const ORIGEN_WEB = 'w'
+
+// Solo existen los cierres de este sistema: CIE, año, número y la «w». Los de
+// las pruebas de antes (TQM-1709-0001, en la lista antigua tqm:cierres:indice)
+// se quedan fuera a propósito: no se pasan a las listas, no se listan y no se
+// pueden abrir ni decidir aunque se sepa su referencia. Siguen en el almacén,
+// sin que nada los lea.
+const REF_DE_LA_WEB = /^CIE\d{2}-\d+w$/
+export const esReferenciaDeLaWeb = (ref) => REF_DE_LA_WEB.test(String(ref ?? ''))
 
 const MAX_LINEAS = 24
 const MAX_GRAMOS = 100000
@@ -33,19 +71,76 @@ const DECIMALES = { gold: 2, silver: 3 }
 
 const redondear = (n, d) => Math.round(n * 10 ** d) / 10 ** d
 
-/** Referencia legible y ordenada: TQM-2608-0007. */
-async function nuevaReferencia() {
-  const ahora = new Date()
-  const dia = `${String(ahora.getDate()).padStart(2, '0')}${String(ahora.getMonth() + 1).padStart(2, '0')}`
-  let numero = 1
-  try {
-    numero = await redis().incr(K.contador(dia))
-    // El contador del día se guarda un mes: para entonces ya no hace falta.
-    if (numero === 1) await redis().expire(K.contador(dia), 31 * 24 * 3600)
-  } catch {
-    numero = Math.floor(Math.random() * 8999) + 1000
+// ─── Fechas de Canarias ──────────────────────────────────────────────────────
+
+/** El mes de Canarias de un instante, como 'AAAA-MM'. */
+export function mesDe(instante = new Date()) {
+  const p = enCanarias(new Date(instante))
+  return `${p.y}-${String(p.m).padStart(2, '0')}`
+}
+
+export const MES_RE = /^\d{4}-(0[1-9]|1[0-2])$/
+
+// ─── Turnos ──────────────────────────────────────────────────────────────────
+// Los turnos viven en turnos.js, compartidos con las fichas de clientes.
+
+export { Ocupado }
+
+/**
+ * Lee el cierre con su turno puesto y se lo pasa a `fn`, que decide y guarda.
+ * Lo que se lee dentro es lo último que hay: si otra persona acaba de
+ * confirmarlo, aquí ya se ve confirmado.
+ */
+export async function conCierre(ref, fn) {
+  return conTurno(K.turno(ref), async () => fn(await getCierre(ref)), {
+    mensaje: 'Otra persona está con este cierre ahora mismo. Espera unos segundos y vuelve a intentarlo.',
+  })
+}
+
+// ─── Referencia ──────────────────────────────────────────────────────────────
+
+/**
+ * Referencia corta, con el año, un número que corre todo el año y una «w» al
+ * final que dice que el cierre viene de la web: CIE26-1w, CIE26-2w… En 2027
+ * empieza CIE27-1w. El año es el de Canarias.
+ *
+ * El contador no caduca, y además el cierre se guarda solo si esa referencia
+ * está libre: aunque el contador se perdiera, nunca se pisa uno anterior. Los
+ * cierres de antes (TQM-1709-0001) se quedan fuera: ver esReferenciaDeLaWeb.
+ */
+async function guardarNuevo(cierre) {
+  const anio = enCanarias(new Date()).y
+  const prefijo = `CIE${String(anio).slice(-2)}-`
+  let recuperado = false
+  for (let intento = 0; intento < 8; intento++) {
+    const numero = await redis().incr(K.serie(anio))
+    const ref = `${prefijo}${numero}${ORIGEN_WEB}`
+    const nuevo = { ...cierre, ref }
+    if ((await redis().set(K.cierre(ref), nuevo, { nx: true })) === 'OK') return nuevo
+    // Ocupada: el contador se ha quedado atrás (se perdió o se borró). Una vez,
+    // se pone al día con el número más alto que ya se ha usado este año.
+    if (!recuperado) {
+      recuperado = true
+      await redis().set(K.serie(anio), await mayorNumeroDelAnio(anio, prefijo))
+    }
   }
-  return `TQM-${dia}-${String(numero).padStart(4, '0')}`
+  throw new Error('No se ha podido dar una referencia libre al cierre')
+}
+
+/** El número más alto de las referencias de ese año, mirando sus meses. */
+async function mayorNumeroDelAnio(anio, prefijo) {
+  const meses = (await leerMeses()).filter(m => m.startsWith(`${anio}-`))
+  let mayor = 0
+  for (const mes of meses) {
+    for (const c of await leerLista(K.mes(mes))) {
+      if (typeof c.ref === 'string' && c.ref.startsWith(prefijo)) {
+        // El número está entre el guion y la letra del origen.
+        const n = Number(c.ref.slice(prefijo.length).replace(/[a-z]+$/i, ''))
+        if (Number.isInteger(n) && n > mayor) mayor = n
+      }
+    }
+  }
+  return mayor
 }
 
 function leerLineas(input, { conPrecio }) {
@@ -128,8 +223,12 @@ export function validarAjuste(input) {
 /**
  * Pone precio a las líneas con las fórmulas publicadas y la cotización de este
  * momento. Devuelve también el fixing usado, que es lo que queda congelado.
+ *
+ * `soloCierre` es para lo que pide una tienda: solo vale una ley que se pueda
+ * cerrar desde el portal. Al revalorizar una solicitud ya hecha no se mira,
+ * para que quitar una ley del portal no deje colgadas las que ya la llevaban.
  */
-export async function valorar(lineas) {
+export async function valorar(lineas, { soloCierre = false } = {}) {
   const formulas = await getFormulas()
   const market = await resolveMarket(refreshSecondsOf(formulas))
   const divisor = Number(formulas.divisor) || 31.1
@@ -137,7 +236,7 @@ export async function valorar(lineas) {
   const valoradas = []
   for (const linea of lineas) {
     const ley = (formulas[linea.metal] || []).find(g => g.key === linea.key)
-    if (!ley) {
+    if (!ley || (soloCierre && !enCierre(ley))) {
       return { ok: false, error: 'Alguna ley del lote ya no está en la tabla. Vuelve a montarlo.' }
     }
     const decimales = DECIMALES[linea.metal]
@@ -161,13 +260,16 @@ export async function valorar(lineas) {
     fixing: market.fixing,
     stale: market.stale,
     formulasVersion: formulas.version ?? null,
+    // Las fórmulas publicadas no se han podido leer y se ha valorado con las
+    // de respaldo. Se permite pedir igual, pero queda marcado para TQM.
+    formulasRespaldo: formulas.source === 'fallback',
   }
 }
 
 // ─── Lectura ─────────────────────────────────────────────────────────────────
 
 export async function getCierre(ref) {
-  if (!ref || !hasStorage()) return null
+  if (!esReferenciaDeLaWeb(ref) || !hasStorage()) return null
   try {
     const doc = await redis().get(K.cierre(ref))
     return doc && typeof doc === 'object' ? doc : null
@@ -177,74 +279,136 @@ export async function getCierre(ref) {
   }
 }
 
-export async function listarCierres() {
-  if (!hasStorage()) return []
-  try {
-    const lista = await redis().get(K.indice)
-    return Array.isArray(lista) ? lista : []
-  } catch (err) {
-    console.error('[cierres] listarCierres →', err.message)
-    return []
-  }
-}
+// ─── Listas ──────────────────────────────────────────────────────────────────
+//
+// Cada cierre vive en su clave. Las listas son resúmenes para pintar, y hay
+// tres: las pendientes (las ve TQM siempre, sean del mes que sean), el
+// histórico de cada mes y lo de cada tienda (su portal y el tope de pendientes).
+// Ninguna se recorta: antes había una sola con los 300 últimos de todas las
+// tiendas, y lo que salía de ahí dejaba de verse aunque siguiera pendiente.
 
 function resumen(cierre) {
   return {
     ref: cierre.ref,
     clienteId: cierre.clienteId,
-    razonSocial: cierre.cliente.razonSocial,
+    razonSocial: cierre.cliente?.razonSocial ?? cierre.razonSocial ?? '',
     total: cierre.total,
     gramos: cierre.gramos,
-    numLineas: cierre.lineas.length,
+    numLineas: Array.isArray(cierre.lineas) ? cierre.lineas.length : (cierre.numLineas ?? 0),
+    // Las solicitudes anteriores a la modalidad eran todas cierres.
+    modalidad: cierre.modalidad || 'cierre',
     estado: cierre.estado,
     creadoEn: cierre.creadoEn,
-    expiraEn: cierre.expiraEn,
+    ...(cierre.formulasRespaldo ? { formulasRespaldo: true } : {}),
+    // Las anuladas de antes las anuló la tienda; la bandeja lo dice así.
+    ...(cierre.estado === 'anulado' && cierre.decididoPor === 'cliente' ? { decididoPor: 'cliente' } : {}),
   }
 }
 
-async function reindexar(cierre) {
-  const lista = await listarCierres()
-  const resto = lista.filter(x => x?.ref !== cierre.ref)
-  const siguiente = [resumen(cierre), ...resto]
-    .sort((a, b) => new Date(b.creadoEn).getTime() - new Date(a.creadoEn).getTime())
-    .slice(0, INDICE_MAX)
-  await redis().set(K.indice, siguiente)
-  return siguiente
+const recientesPrimero = (a, b) => new Date(b.creadoEn).getTime() - new Date(a.creadoEn).getTime()
+const sinEste = (lista, ref) => lista.filter(x => x?.ref !== ref)
+
+async function leerLista(clave) {
+  const lista = await redis().get(clave)
+  return Array.isArray(lista) ? lista.filter(x => x && typeof x === 'object') : []
 }
+
+async function leerMeses() {
+  const lista = await redis().get(K.meses)
+  return Array.isArray(lista) ? lista.filter(m => typeof m === 'string' && MES_RE.test(m)) : []
+}
+
+/** Pone (o quita) el resumen del cierre en las tres listas. Con el turno puesto. */
+async function apuntar(cierres) {
+  const pendientes = await leerLista(K.pendientes)
+  const meses = new Set(await leerMeses())
+  const porMes = new Map()
+  const porCliente = new Map()
+  let nuevasPendientes = pendientes
+
+  for (const cierre of cierres) {
+    const r = resumen(cierre)
+    nuevasPendientes = sinEste(nuevasPendientes, r.ref)
+    if (r.estado === 'pendiente') nuevasPendientes.push(r)
+
+    const mes = mesDe(r.creadoEn)
+    if (!porMes.has(mes)) porMes.set(mes, await leerLista(K.mes(mes)))
+    porMes.set(mes, [r, ...sinEste(porMes.get(mes), r.ref)])
+    meses.add(mes)
+
+    if (r.clienteId) {
+      if (!porCliente.has(r.clienteId)) porCliente.set(r.clienteId, await leerLista(K.cliente(r.clienteId)))
+      porCliente.set(r.clienteId, [r, ...sinEste(porCliente.get(r.clienteId), r.ref)])
+    }
+  }
+
+  await Promise.all([
+    redis().set(K.pendientes, nuevasPendientes.sort(recientesPrimero)),
+    redis().set(K.meses, [...meses].sort().reverse()),
+    ...[...porMes].map(([mes, lista]) => redis().set(K.mes(mes), lista.sort(recientesPrimero))),
+    ...[...porCliente].map(([id, lista]) => redis().set(K.cliente(id), lista.sort(recientesPrimero))),
+  ])
+}
+
+async function reindexar(cierre) {
+  await conTurno(K.turnoListas, () => apuntar([cierre]), { espera: 5000 })
+}
+
+async function leerSeguro(nombre, fn) {
+  if (!hasStorage()) return []
+  try {
+    return await fn()
+  } catch (err) {
+    console.error(`[cierres] ${nombre} →`, err.message)
+    return []
+  }
+}
+
+/** Todas las pendientes de todas las tiendas, sin tope. */
+export const listarPendientes = () => leerSeguro('listarPendientes', () => leerLista(K.pendientes))
+
+/** Lo pedido en un mes ('AAAA-MM', hora de Canarias), en cualquier estado. */
+export const listarMes = (mes) => leerSeguro('listarMes', () => leerLista(K.mes(mes)))
+
+/** Los meses que tienen algún cierre, del más reciente al más antiguo. */
+export const listarMeses = () => leerSeguro('listarMeses', leerMeses)
+
+/** Todo lo de una tienda. */
+export const listarDeCliente = (id) => leerSeguro('listarDeCliente', () => leerLista(K.cliente(id)))
 
 // ─── Escritura ───────────────────────────────────────────────────────────────
 
-export async function crearCierre({ cliente, valoracion, reservaMinutos, ip }) {
+export async function crearCierre({ cliente, valoracion, modalidad = 'cierre', ip }) {
   const ahora = new Date()
-  const cierre = {
-    ref: await nuevaReferencia(),
+  const borrador = {
     clienteId: cliente.id,
     cliente: {
       razonSocial: cliente.empresa.razonSocial,
       cif: cliente.empresa.cif,
       telefono: cliente.contacto.telefono,
+      telefonoTienda: cliente.contacto.telefonoTienda || null,
       persona: cliente.contacto.persona,
     },
+    modalidad,
     lineas: valoracion.lineas,
     total: valoracion.total,
     gramos: valoracion.gramos,
     fixing: valoracion.fixing,
     formulasVersion: valoracion.formulasVersion,
+    ...(valoracion.formulasRespaldo ? { formulasRespaldo: true } : {}),
     estado: 'pendiente',
-    reservaMinutos,
     creadoEn: ahora.toISOString(),
-    expiraEn: new Date(ahora.getTime() + reservaMinutos * 60000).toISOString(),
-    revalorizadoEn: null,
     decididoEn: null,
     decididoPor: null,
     nota: null,
     ip,
   }
-  await redis().set(K.cierre(cierre.ref), cierre)
+  const cierre = await guardarNuevo(borrador)
   await reindexar(cierre)
   return cierre
 }
 
+/** Guarda un cierre que ya existe. Quien lo llame ha de tener su turno. */
 export async function guardarCierre(cierre) {
   await redis().set(K.cierre(cierre.ref), cierre)
   await reindexar(cierre)
@@ -310,48 +474,8 @@ export async function ajustarCierre(cierre, lineas, { por, motivo }) {
     ajustadoEn: ahora,
     ajustadoPor: por,
     ajustes: [...(cierre.ajustes || []), { at: ahora, por, motivo: motivo || null }],
+    // Ajustado mientras no se podían leer las fórmulas publicadas.
+    ...(formulas.source === 'fallback' ? { formulasRespaldo: true } : {}),
   })
   return { ok: true, cierre: siguiente }
-}
-
-/**
- * Vuelve a poner precio a un cierre cuya reserva ha vencido y reabre la
- * ventana. Nadie confirma un número que ya no es el que se ofreció.
- */
-export async function revalorizar(cierre) {
-  const valoracion = await valorar(cierre.lineas.map(l => ({ metal: l.metal, key: l.key, gramos: l.gramos })))
-  if (!valoracion.ok) return { ok: false, error: valoracion.error }
-
-  // Un precio puesto a mano por una persona no lo pisa el mercado: se mantiene
-  // hasta que otra persona lo cambie. Lo que sí se actualiza es la tarifa que
-  // se enseña al lado, para que se vea de cuánto es la diferencia ahora.
-  const lineas = valoracion.lineas.map((l, i) => {
-    const previa = cierre.lineas[i]
-    if (!previa?.precioManual) return l
-    return {
-      ...l,
-      precioGramo: previa.precioGramo,
-      importe: redondear(l.gramos * previa.precioGramo, 2),
-      precioTarifa: l.precioGramo,
-      precioManual: true,
-    }
-  })
-
-  const ahora = new Date()
-  const siguiente = await guardarCierre({
-    ...cierre,
-    lineas,
-    total: redondear(lineas.reduce((s, l) => s + l.importe, 0), 2),
-    gramos: valoracion.gramos,
-    fixing: valoracion.fixing,
-    formulasVersion: valoracion.formulasVersion,
-    revalorizadoEn: ahora.toISOString(),
-    expiraEn: new Date(ahora.getTime() + cierre.reservaMinutos * 60000).toISOString(),
-  })
-  return { ok: true, cierre: siguiente }
-}
-
-/** Una solicitud pendiente cuya reserva ha vencido ya no vale tal cual. */
-export function haVencido(cierre) {
-  return cierre.estado === 'pendiente' && new Date(cierre.expiraEn).getTime() < Date.now()
 }

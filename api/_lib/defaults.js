@@ -13,6 +13,13 @@
 //
 // Ninguno de los tres se envía al navegador de un visitante: el endpoint
 // público solo devuelve el precio final ya calculado.
+//
+// Cada ley lleva además dos marcas:
+//   enWeb    → sale en la tabla de la web pública (/api/prices).
+//   enCierre → se puede cerrar desde el portal.
+// Las filas guardadas antes de que existieran no las traen y valen las dos
+// `true`, que es como se comportaban. El 21k y el 8k se compran pero no se
+// anuncian: van solo al portal.
 
 // Cada cuánto se le pide la cotización a la API de mercado, en segundos. Lo
 // decide el panel: entre las dos peticiones el precio sale de la caché, así que
@@ -30,10 +37,14 @@ export const DEFAULT_FORMULAS = {
     { key: 'au24',  label: 'Oro 24k',   fineness: 999.9, f1: 0.993,  f2: 0.99,  f3: 0 },
     { key: 'au22',  label: 'Oro 22k',   fineness: 916.7, f1: 0.9825, f2: 0.99,  f3: 0 },
     { key: 'au216', label: 'Oro 21,6k', fineness: 900,   f1: 0.9875, f2: 0.99,  f3: 0 },
+    // Factores provisionales, a medio camino entre sus vecinas: se revisan en
+    // el panel antes de abrir los cierres.
+    { key: 'au21',  label: 'Oro 21k',   fineness: 875,   f1: 0.98,   f2: 0.985, f3: 0, enWeb: false, enCierre: true },
     { key: 'au18',  label: 'Oro 18k',   fineness: 750,   f1: 0.972,  f2: 0.98,  f3: 0 },
     { key: 'au14',  label: 'Oro 14k',   fineness: 585,   f1: 0.97,   f2: 0.972, f3: 0 },
     { key: 'au10',  label: 'Oro 10k',   fineness: 416.7, f1: 0.97,   f2: 0.978, f3: 0 },
     { key: 'au9',   label: 'Oro 9k',    fineness: 375,   f1: 0.97,   f2: 0.972, f3: 0 },
+    { key: 'au8',   label: 'Oro 8k',    fineness: 333.3, f1: 0.97,   f2: 0.97,  f3: 0, enWeb: false, enCierre: true },
   ],
   silver: [
     { key: 'ag1000', label: 'Plata 1000', fineness: 1000, f1: 0.78, f2: 0.97, f3: 0 },
@@ -63,6 +74,12 @@ export function gradePrice(fixingEurOz, grade, divisor) {
   const adjust = Number(grade.f3)
   return Math.max(0, base + (Number.isFinite(adjust) ? adjust : 0))
 }
+
+/** ¿Sale esta ley en la web pública? Sin marca, sí. */
+export const enWeb = (grade) => grade?.enWeb !== false
+
+/** ¿Se puede cerrar esta ley desde el portal? Sin marca, sí. */
+export const enCierre = (grade) => grade?.enCierre !== false
 
 /**
  * Devuelve la frecuencia de consulta guardada, acotada al rango permitido.

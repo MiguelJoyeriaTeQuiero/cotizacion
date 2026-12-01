@@ -1,8 +1,7 @@
 import { json, methodNotAllowed } from './_lib/http.js'
-import { getFormulas, recordSample } from './_lib/store.js'
+import { recordSample } from './_lib/store.js'
 import { apuntarEnDia } from './_lib/precios-dia.js'
-import { resolveMarket } from './_lib/market.js'
-import { gradePrice, refreshSecondsOf } from './_lib/defaults.js'
+import { tarifaActual, tarifaWeb } from './_lib/tarifa.js'
 
 // Endpoint público que alimenta la tabla de la web.
 //
@@ -31,10 +30,10 @@ const CDN_STALE_MAX_AGE = 5
  * recibe la nueva. No lleva stale-while-revalidate: servir la respuesta
  * caducada mientras se renueva era lo que dejaba la tabla una vuelta por detrás.
  */
-function cdnMaxAge(market, refreshSeconds) {
-  const { fetchedAt, stale } = market
+function cdnMaxAge(tarifa) {
+  const { fetchedAt, stale } = tarifa.market
   if (stale || !fetchedAt) return CDN_STALE_MAX_AGE
-  const left = Math.ceil((fetchedAt + refreshSeconds * 1000 - Date.now()) / 1000)
+  const left = Math.ceil((fetchedAt + tarifa.refreshSeconds * 1000 - Date.now()) / 1000)
   return Math.min(CDN_MAX_AGE, Math.max(1, left))
 }
 
@@ -45,57 +44,35 @@ export default async function handler(req, res) {
   if (req.method !== 'GET' && req.method !== 'HEAD') return methodNotAllowed(res, ['GET'])
 
   try {
-    // Las fórmulas primero: son las que dicen cada cuánto hay que consultar el
-    // mercado, así que no se puede pedir todo a la vez.
-    const formulas = await getFormulas()
-    const refreshSeconds = refreshSecondsOf(formulas)
-    const market = await resolveMarket(refreshSeconds)
-    const divisor = Number(formulas.divisor) || 31.1
-
-    const build = (grades, fixing) =>
-      (Array.isArray(grades) ? grades : []).map(g => ({
-        key: g.key,
-        label: g.label,
-        fineness: g.fineness,
-        pricePerGram: gradePrice(fixing, g, divisor),
-      }))
-
-    const gold = build(formulas.gold, market.fixing.gold)
-    const silver = build(formulas.silver, market.fixing.silver)
+    const tarifa = await tarifaActual()
 
     // Foto para la gráfica de evolución del panel. Se escribe como mucho una vez
     // por hora y nunca hace fallar la respuesta: si el registro no sale, la web
-    // sigue sirviendo precios igual. La misma foto se suma al resumen de su
-    // día, que es lo que permite consultar la media de un día cuando las
-    // muestras ya se han recortado.
-    if (!market.stale) {
+    // sigue sirviendo precios igual. Lleva todas las leyes, también las que no
+    // se anuncian: el panel sigue su evolución igual.
+    // La misma foto se suma al resumen de su día, que es lo que permite
+    // consultar la media de un día cuando las muestras ya se han recortado.
+    if (!tarifa.market.stale) {
       const muestra = {
         t: Date.now(),
-        fixing: market.fixing,
-        version: formulas.version ?? null,
-        gold: Object.fromEntries(gold.map(g => [g.key, round4(g.pricePerGram)])),
-        silver: Object.fromEntries(silver.map(g => [g.key, round4(g.pricePerGram)])),
+        fixing: tarifa.market.fixing,
+        version: tarifa.formulas.version ?? null,
+        gold: Object.fromEntries(tarifa.gold.map(g => [g.key, round4(g.pricePerGram)])),
+        silver: Object.fromEntries(tarifa.silver.map(g => [g.key, round4(g.pricePerGram)])),
       }
       if (await recordSample(muestra)) await apuntarEnDia(muestra)
     }
 
+    // La web solo enseña las leyes que se anuncian. Las que se compran sin
+    // anunciarse (21k, 8k) las ve la tienda en el portal, con su sesión.
     json(
       res,
       200,
-      {
-        fixing: market.fixing,
-        change: market.change,
-        fetchedAt: market.fetchedAt,
-        stale: market.stale,
-        refreshSeconds,
-        formulasVersion: formulas.version ?? null,
-        gold,
-        silver,
-      },
+      tarifaWeb(tarifa),
       {
         // La CDN de Vercel sirve la misma respuesta durante unos segundos: una
         // subida de tráfico no se traduce en llamadas extra a la API de mercado.
-        'Cache-Control': `public, s-maxage=${cdnMaxAge(market, refreshSeconds)}`,
+        'Cache-Control': `public, s-maxage=${cdnMaxAge(tarifa)}`,
       }
     )
   } catch (err) {

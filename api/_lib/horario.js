@@ -7,8 +7,13 @@
 //
 // Toda la aritmética de fechas pasa por la zona `Atlantic/Canary`, que es la que
 // sabe cuándo se cambia la hora. Nada de sumar o restar una hora a mano.
+//
+// Por encima del horario está el interruptor de los cierres, que lleva el
+// gerente desde el panel (Opciones). Apagado, no se puede pedir ningún cierre,
+// sea la hora que sea.
 
 import { redis, hasStorage, esDesarrolloLocal } from './store.js'
+import { PHONES } from '../../src/contactInfo.js'
 
 export const ZONA = 'Atlantic/Canary'
 export const APERTURA = { h: 7, m: 0 }
@@ -17,7 +22,7 @@ export const CIERRE = { h: 17, m: 0 }
 // Lunes a viernes, con el domingo como 0 (lo que da `getUTCDay`).
 const LABORABLES = new Set([1, 2, 3, 4, 5])
 
-const K = { festivos: 'tqm:cierres:festivos' }
+const K = { festivos: 'tqm:cierres:festivos', interruptor: 'tqm:cierres:interruptor' }
 
 const MAX_FESTIVOS = 80
 const FECHA_RE = /^\d{4}-\d{2}-\d{2}$/
@@ -123,6 +128,9 @@ export function estadoHorario({ ahora = new Date(), festivos = [], forzado = nul
  * día de la próxima apertura se nombra («el lunes»), que es como se diría.
  */
 export function textoCerrado(horario) {
+  if (horario.motivo === 'desactivados') {
+    return `Ahora mismo no se pueden pedir cierres desde el portal. Si necesitas cerrar, llámanos al ${PHONES[0].label}.`
+  }
   const base = `Los cierres se piden de lunes a viernes, de ${horario.apertura} a ${horario.cierre} (hora de Canarias).`
   if (!horario.abreEn) return base
   const abre = new Date(horario.abreEn)
@@ -181,16 +189,53 @@ export async function guardarFestivos(lista) {
   return lista
 }
 
+// ─── Interruptor ─────────────────────────────────────────────────────────────
+
+const APAGADO = { activos: false, cambiadoEn: null, cambiadoPor: null }
+
 /**
- * El horario de este momento, con los festivos guardados.
+ * Si los cierres están activados, y quién lo cambió por última vez.
+ *
+ * Si no se ha tocado nunca, o no se puede leer, están apagados: así publicar el
+ * código no abre los cierres por sorpresa, y un fallo del almacén no deja pedir
+ * cierres que luego no se podrían atender.
+ */
+export async function getInterruptor() {
+  if (!hasStorage()) return { ...APAGADO }
+  try {
+    const valor = await redis().get(K.interruptor)
+    if (valor && typeof valor === 'object' && typeof valor.activos === 'boolean') {
+      return { activos: valor.activos, cambiadoEn: valor.cambiadoEn ?? null, cambiadoPor: valor.cambiadoPor ?? null }
+    }
+  } catch (err) {
+    console.error('[horario] getInterruptor →', err.message)
+  }
+  return { ...APAGADO }
+}
+
+export async function guardarInterruptor({ activos, por }) {
+  const valor = { activos: Boolean(activos), cambiadoEn: new Date().toISOString(), cambiadoPor: por || null }
+  await redis().set(K.interruptor, valor)
+  return valor
+}
+
+/** El horario con el interruptor encima: apagado, cerrado y sin próxima apertura. */
+export function conInterruptor(horario, activos) {
+  if (activos) return { ...horario, activos: true }
+  return { ...horario, activos: false, abierto: false, motivo: 'desactivados', cierraEn: null, abreEn: null }
+}
+
+/**
+ * El horario de este momento, con los festivos guardados y el interruptor.
  *
  * En el propio ordenador, `CIERRES_HORARIO_FORZADO=abierto|cerrado` permite
  * probar el portal a cualquier hora. En Vercel esa variable se ignora: allí
- * `esDesarrolloLocal()` es siempre falso.
+ * `esDesarrolloLocal()` es siempre falso. El interruptor manda también sobre
+ * ese forzado: apagado es apagado.
  */
 export async function horarioActual({ ahora = new Date() } = {}) {
-  const festivos = (await getFestivos()).map(f => f.fecha)
+  const [festivos, interruptor] = await Promise.all([getFestivos(), getInterruptor()])
   const pedido = String(process.env.CIERRES_HORARIO_FORZADO || '').trim().toLowerCase()
   const forzado = esDesarrolloLocal() && (pedido === 'abierto' || pedido === 'cerrado') ? pedido : null
-  return estadoHorario({ ahora, festivos, forzado })
+  return conInterruptor(estadoHorario({ ahora, festivos: festivos.map(f => f.fecha), forzado }), interruptor.activos)
 }

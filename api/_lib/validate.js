@@ -104,6 +104,17 @@ function validateGrades(input, metal, errors) {
       f3 = parsed
     }
 
+    // Dónde sale la ley. Solo un `false` explícito la quita: una fila que no
+    // trae la marca se publica y se puede cerrar, como antes de que existiera.
+    const marcas = {}
+    for (const campo of ['enWeb', 'enCierre']) {
+      if (row[campo] != null && typeof row[campo] !== 'boolean') {
+        errors.push(`${pos}: "${campo}" debe ser verdadero o falso`)
+        return
+      }
+      marcas[campo] = row[campo] !== false
+    }
+
     out.push({
       key,
       label,
@@ -111,6 +122,7 @@ function validateGrades(input, metal, errors) {
       f1: round(f1, 6),
       f2: round(f2, 6),
       f3: round(f3, 6),
+      ...marcas,
     })
   })
 

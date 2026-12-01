@@ -117,17 +117,32 @@ export class Pagina {
  * La tabla xref lleva la posición exacta de cada objeto dentro del archivo, así
  * que hay que ir midiendo en bytes conforme se escribe: por eso se va montando
  * sobre buffers y no sobre una cadena.
+ *
+ * Admite una página o varias, en orden. Los objetos van así: 1 catálogo,
+ * 2 árbol de páginas, 3 y 4 las dos fuentes, luego cada página con su
+ * contenido (5 y 6, 7 y 8…) y al final la información del documento.
  */
-export function documento(pagina, { titulo = '', autor = '' } = {}) {
-  const contenido = pagina.contenido()
+export function documento(paginas, { titulo = '', autor = '' } = {}) {
+  const lista = Array.isArray(paginas) ? paginas : [paginas]
+  const hojas = lista.map((pagina, i) => {
+    const numero = 5 + i * 2
+    const contenido = pagina.contenido()
+    return {
+      numero,
+      objetos: [
+        `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pagina.w.toFixed(2)} ${pagina.h.toFixed(2)}] ` +
+          `/Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${numero + 1} 0 R >>`,
+        `<< /Length ${Buffer.byteLength(aWinAnsi(contenido), 'latin1')} >>\nstream\n${contenido}\nendstream`,
+      ],
+    }
+  })
+
   const objetos = [
     '<< /Type /Catalog /Pages 2 0 R >>',
-    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
-    `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pagina.w.toFixed(2)} ${pagina.h.toFixed(2)}] ` +
-      '/Resources << /Font << /F1 5 0 R /F2 6 0 R >> >> /Contents 4 0 R >>',
-    `<< /Length ${Buffer.byteLength(aWinAnsi(contenido), 'latin1')} >>\nstream\n${contenido}\nendstream`,
+    `<< /Type /Pages /Kids [${hojas.map(h => `${h.numero} 0 R`).join(' ')}] /Count ${hojas.length} >>`,
     '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>',
     '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>',
+    ...hojas.flatMap(h => h.objetos),
     `<< /Title (${escapar(titulo)}) /Producer (Te Quiero Metales) /Creator (${escapar(autor)}) >>`,
   ]
 
