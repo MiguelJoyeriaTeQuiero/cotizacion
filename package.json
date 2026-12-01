@@ -5,9 +5,9 @@
   "type": "module",
   "scripts": {
     "predev": "npm run docs:generate",
-    "dev": "vite --port 3000",
+    "dev": "node --max-http-header-size=1048576 node_modules/vite/bin/vite.js --port 3000",
     "demo": "node scripts/cliente-demo.mjs",
-    "prebuild": "npm run docs:generate && npm run docs:check",
+    "prebuild": "npm run docs:generate && npm run docs:check && npm run docs:verify",
     "build": "vite build",
     "preview": "vite preview",
     "credenciales": "node scripts/crear-credenciales.mjs",
@@ -16,7 +16,9 @@
     "docs:generate": "node scripts/docs.mjs generate",
     "docs:check": "node scripts/docs.mjs check",
     "docs:review": "node scripts/docs.mjs review",
-    "test:docs": "node --test scripts/pruebas/documentacion.mjs"
+    "docs:verify": "node scripts/docs.mjs verify",
+    "docs:baseline": "node scripts/docs.mjs baseline",
+    "test:docs": "node --test scripts/pruebas/documentacion.mjs scripts/pruebas/contratos.mjs"
   },
   "engines": {
     "node": ">=20"
@@ -34,6 +36,7 @@
     "ajv-formats": "3.0.1",
     "marked": "18.0.13",
     "swagger-ui-dist": "5.33.0",
-    "vite": "^5.4.10"
+    "undici": "6.28.0",
+    "vite": "^7.3.8"
   }
 }

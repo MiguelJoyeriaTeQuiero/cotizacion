@@ -82,6 +82,55 @@ function sembrarClienteDePrueba(server) {
 }
 
 /**
+ * Las cabeceras de `vercel.json`, también en local, para que lo que bloquearía
+ * producción se vea aquí antes de publicar.
+ *
+ * La política de seguridad (CSP) va en modo «solo avisar»
+ * (Content-Security-Policy-Report-Only): aplicada tal cual bloquearía el
+ * script en línea con el que Vite recarga la página al guardar. Así no rompe
+ * nada, pero cualquier conexión o recurso que producción bloquearía sale en la
+ * consola del navegador. HSTS y X-Frame-Options no se ponen: en
+ * http://localhost no aportan y el segundo impediría ver el panel incrustado.
+ */
+function reglasDeVercel() {
+  try {
+    const config = JSON.parse(readFileSync(resolve(root, 'vercel.json'), 'utf8'))
+    return Array.isArray(config.headers) ? config.headers : []
+  } catch {
+    return []
+  }
+}
+
+/**
+ * ¿Casa la ruta con un `source` de vercel.json? Solo los tipos que se usan: una
+ * expresión entre paréntesis (`/(.*)`, `/((?!admin|portal|api).*)`), un comodín
+ * `/algo/:path*` o una ruta exacta.
+ */
+function casaConFuente(fuente, ruta) {
+  if (/^\/\(.*\)$/.test(fuente)) return new RegExp(`^${fuente}$`).test(ruta)
+  const comodin = /^(.*)\/:path\*$/.exec(fuente)
+  if (comodin) return ruta === comodin[1] || ruta.startsWith(`${comodin[1]}/`)
+  return ruta === fuente
+}
+
+const CABECERAS_SOLO_PRODUCCION = new Set(['strict-transport-security', 'x-frame-options'])
+
+function cabecerasComoEnVercel(server) {
+  server.middlewares.use((req, res, next) => {
+    const ruta = new URL(req.url, 'http://localhost').pathname
+    for (const regla of reglasDeVercel()) {
+      if (!casaConFuente(regla.source, ruta)) continue
+      for (const { key, value } of regla.headers || []) {
+        const nombre = String(key).toLowerCase()
+        if (CABECERAS_SOLO_PRODUCCION.has(nombre)) continue
+        res.setHeader(nombre === 'content-security-policy' ? 'Content-Security-Policy-Report-Only' : key, value)
+      }
+    }
+    next()
+  })
+}
+
+/**
  * Ejecuta las funciones de /api dentro del servidor de desarrollo de Vite, para
  * que `npm run dev` levante la web completa (precios incluidos) y el panel.
  *
@@ -94,6 +143,7 @@ function apiDevServer() {
     configureServer(server) {
       cargarEnvLocal()
       sembrarClienteDePrueba(server)
+      cabecerasComoEnVercel(server)
       // Vite reinicia el servidor al detectar cambios en .env*, y cada petición
       // vuelve a leer el archivo: editar credenciales surte efecto al momento.
       server.middlewares.use((req, res, next) => {
@@ -159,6 +209,10 @@ export default defineConfig({
   plugins: [projectDocumentation(), react(), apiDevServer()],
   server: { port: 3000 },
   build: {
+    // Los mismos navegadores que con Vite 5, con el que se publicó la web: desde
+    // Vite 7 el valor por defecto deja fuera, por ejemplo, iPhones con iOS 15.
+    // Quien entraba en la web tiene que seguir pudiendo entrar.
+    target: ['es2020', 'edge88', 'firefox78', 'chrome87', 'safari14'],
     rollupOptions: {
       input: {
         main: resolve(root, 'index.html'),
