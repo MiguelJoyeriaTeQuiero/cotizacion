@@ -1,29 +1,95 @@
 /* Portal de clientes — Te Quiero Metales.
  *
- * Comparte cimientos con el panel (shared/ui.css): mismo papel, mismos botones,
- * mismas cifras. Cambia la voz. Esto es lo que ve el cliente, así que aquí la
- * marca puede respirar: más aire, menos densidad, y una tipografía editorial
- * reservada para los dos o tres momentos que importan de verdad —el precio del
- * día y el total de un cierre—. Todo lo demás es la misma sans del panel.
+ * Comparte cimientos con el panel (shared/ui.css): mismo papel, mismos campos,
+ * mismas reglas de color. Cambia la voz: el portal es la cara de la casa ante
+ * la tienda, y habla como la web pública (tequierometales.es). Mismos
+ * titulares en Cormorant Garamond con una frase en cursiva, mismas cifras en
+ * DM Mono, mismos antetítulos dorados con su raya, mismas tablas con la
+ * cabecera en azul petróleo. Quien pasa de la web al portal no tiene que notar
+ * que ha cambiado de sitio.
+ *
+ * Las fuentes van alojadas en /fonts: la CSP del portal solo admite
+ * `font-src 'self'`, así que no se pueden pedir a Google como hace la web.
  */
 
 @import '../shared/ui.css';
 
-/* Newsreader (OFL), solo aquí. Es la diferencia de registro entre la cara de
-   cliente y el instrumento interno. Un archivo variable, subconjunto latino:
-   el español entra entero. */
+/* ─── Tipografía de la web ───────────────────────────────────────────────── */
+
+/* Cormorant Garamond (OFL): variable, de 300 a 700, en redonda y cursiva.
+   Subconjunto latino: el español entra entero, con su € y sus comillas. */
 @font-face {
-  font-family: 'Newsreader';
+  font-family: 'Cormorant Garamond';
   font-style: normal;
-  font-weight: 200 700;
+  font-weight: 300 700;
   font-display: swap;
-  src: url('/fonts/newsreader-var-latin.woff2') format('woff2');
+  src: url('/fonts/cormorant-var-latin.woff2') format('woff2');
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA,
-    U+02DC, U+2000-206F, U+20AC, U+2122, U+2212, U+FEFF, U+FFFD;
+    U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193,
+    U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Cormorant Garamond';
+  font-style: italic;
+  font-weight: 300 700;
+  font-display: swap;
+  src: url('/fonts/cormorant-italic-var-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA,
+    U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193,
+    U+2212, U+2215, U+FEFF, U+FFFD;
+}
+/* DM Mono (OFL): las cifras de la web. Precios, referencias, fixing. */
+@font-face {
+  font-family: 'DM Mono';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('/fonts/dmmono-400-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+2000-206F, U+20AC, U+2122, U+2212;
+}
+@font-face {
+  font-family: 'DM Mono';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('/fonts/dmmono-500-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+2000-206F, U+20AC, U+2122, U+2212;
 }
 
+/* ─── La paleta de la web, en OKLCH ──────────────────────────────────────── */
+/* Los mismos colores que src/index.css, pasados a OKLCH como manda DESIGN.md.
+   Entre paréntesis, el hexadecimal de la web. */
 :root {
-  --font-display: 'Newsreader', Georgia, 'Times New Roman', serif;
+  --font-display: 'Cormorant Garamond', Georgia, 'Times New Roman', serif;
+  --font-cifra: 'DM Mono', var(--font-mono);
+
+  --web-teal: oklch(0.384 0.066 221);        /* #0b4b5c */
+  --web-teal-dark: oklch(0.284 0.046 221);   /* #082f3a */
+  --web-teal-mid: oklch(0.467 0.079 219);    /* #126478 */
+  --web-teal-light: oklch(0.961 0.010 220);  /* #ebf4f7 */
+  --web-gold: oklch(0.739 0.103 84);         /* #c9a55a */
+  --web-gold-light: oklch(0.807 0.079 83);   /* #d9bc85 */
+  --web-gold-pale: oklch(0.974 0.011 85);    /* #faf6ee */
+  --web-off-white: oklch(0.974 0.005 78);    /* #f8f6f3 */
+  --web-silver: oklch(0.530 0.029 233);      /* #5c6f7a */
+  /* El oro de la web como texto no llega a 4,5:1 sobre blanco. Para letras se
+     usa este, un punto más hondo; el oro vivo se queda para rayas y filos. */
+  --web-gold-ink: oklch(0.50 0.09 80);
+
+  --web-sombra: 0 2px 16px oklch(0.384 0.066 221 / 0.06);
+  --web-sombra-md: 0 8px 40px oklch(0.384 0.066 221 / 0.12);
+  --web-sombra-lg: 0 24px 64px oklch(0.384 0.066 221 / 0.16);
+
+  /* El turquesa de la web es la acción del portal, y su petróleo, la banda. */
+  --accent: var(--web-teal);
+  --accent-deep: var(--web-teal-dark);
+  --accent-tint: var(--web-teal-light);
+  --accent-line: oklch(0.82 0.04 220);
+  --ring: 0 0 0 3px oklch(0.384 0.066 221 / 0.22);
+  --band: var(--web-teal);
+  --band-2: var(--web-teal-dark);
+  --band-line: oklch(0.45 0.05 220);
+  --on-band-soft: oklch(0.84 0.02 215);
 }
 
 .portal {
@@ -32,11 +98,133 @@
   flex-direction: column;
 }
 
+/* ─── Piezas de la web ───────────────────────────────────────────────────── */
+
+/* El antetítulo: versalitas doradas con su raya delante. Es la firma de la web
+   («— COTIZACIÓN EN VIVO») y encabeza cada bloque del portal. */
+.antetitulo,
+.portal .panel__title {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  line-height: 1.3;
+  font-size: var(--t-11);
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--web-gold-ink);
+}
+.antetitulo::before,
+.portal .panel__title::before {
+  content: '';
+  width: 22px;
+  height: 1.5px;
+  flex: none;
+  background: var(--web-gold);
+}
+.antetitulo.sobre-banda { color: var(--web-gold-light); }
+
+/* El titular: Cormorant en seminegrita, con la frase de la cursiva en color
+   («Precios de compra / por quilate y ley»). */
+.titulo {
+  font-family: var(--font-display);
+  font-weight: 600;
+  line-height: 1.08;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+/* La Cormorant trae números de estilo antiguo, que en un titular quedan bien
+   pero en una ley se leen mal: «1000» parece «IOOO». Donde hay una ley, cifras
+   alineadas. */
+.nc-ley label,
+.titular__leyenda,
+.tablon__resto dt,
+.tablon__ley,
+.banda__ley,
+.nc-resumen .nc-tabla td:first-child,
+.portal .mini td { font-variant-numeric: lining-nums tabular-nums; }
+.titulo em { font-style: italic; color: var(--web-teal); }
+
+/* Las cifras van en la mono de la web: se leen como en una báscula. */
+.cifra {
+  font-family: var(--font-cifra);
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+}
+.portal .ref { font-family: var(--font-cifra); font-size: 0.95em; letter-spacing: -0.01em; }
+
+/* La pastilla del metal: XAU, XAG, como en las pestañas de la tabla de la web. */
+.insignia {
+  display: inline-block;
+  font-family: var(--font-cifra);
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: 0.1em;
+  padding: 4px 7px 3px;
+  border-radius: 3px;
+  background: var(--web-teal);
+  color: oklch(0.99 0 0);
+  vertical-align: middle;
+}
+.insignia.plata { background: var(--web-silver); }
+
+/* La variación del día, en su pastilla, con su signo. */
+.delta {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-family: var(--font-cifra);
+  font-size: var(--t-12);
+  font-weight: 500;
+  padding: 4px 9px;
+  border-radius: 4px;
+  white-space: nowrap;
+}
+.delta.up { background: var(--up-tint); color: var(--up); }
+.delta.down { background: var(--down-tint); color: var(--down); }
+
+/* Los botones de la web: esquina de 5 px, peso 600, el primario en petróleo con
+   su sombra y el secundario con filo dorado. */
+.portal .btn { border-radius: 5px; }
+.portal .btn.primary {
+  background: var(--web-teal);
+  border-color: var(--web-teal);
+  color: oklch(0.99 0 0);
+  font-weight: 600;
+  box-shadow: 0 4px 20px oklch(0.384 0.066 221 / 0.22);
+}
+.portal .btn.primary:hover:not(:disabled) {
+  background: var(--web-teal-mid);
+  border-color: var(--web-teal-mid);
+  color: oklch(0.99 0 0);
+  transform: translateY(-1px);
+  box-shadow: 0 8px 28px oklch(0.384 0.066 221 / 0.3);
+}
+.portal .btn.primary:disabled {
+  background: var(--sunken);
+  border-color: var(--line-strong);
+  color: var(--ink-3);
+  box-shadow: none;
+}
+.portal .btn.secundario {
+  background: transparent;
+  border: 1.5px solid var(--web-gold);
+  color: var(--web-gold-ink);
+  box-shadow: none;
+}
+.portal .btn.secundario:hover:not(:disabled) {
+  background: var(--web-gold);
+  border-color: var(--web-gold);
+  color: var(--web-teal-dark);
+}
+.flecha { font-family: var(--font-ui); font-weight: 400; transition: transform var(--fast) var(--ease); }
+.btn:hover:not(:disabled) .flecha { transform: translateX(3px); }
+
 /* ─── Cabecera ───────────────────────────────────────────────────────────── */
 
-/* La barra va en turquesa a fondo. No es decoración: es lo que le da suelo a la
-   página y lo que separa la cara de cliente del instrumento interno, que sigue
-   siendo papel. */
+/* La barra fina de arriba de la web: petróleo hondo. */
 .ptop {
   position: sticky;
   top: 0;
@@ -45,132 +233,273 @@
   align-items: center;
   gap: var(--s5);
   padding: 12px clamp(16px, 3vw, 40px);
-  background: var(--band);
-  color: var(--on-band);
-  box-shadow: 0 1px 0 var(--band-line), 0 6px 20px -12px oklch(0.26 0.05 215 / 0.6);
+  background: var(--web-teal-dark);
+  color: oklch(0.99 0 0);
+  box-shadow: 0 1px 0 oklch(1 0 0 / 0.06), 0 6px 20px -12px oklch(0.2 0.04 221 / 0.6);
 }
-.ptop__marca { text-decoration: none; color: inherit; line-height: 1.25; }
+.ptop__marca { text-decoration: none; color: inherit; line-height: 1.2; display: flex; flex-direction: column; }
 .ptop__wordmark {
-  display: block;
-  font-size: var(--t-11);
-  letter-spacing: 0.2em;
-  text-transform: uppercase;
-  font-weight: 500;
-  color: var(--amber);
+  font-family: var(--font-display);
+  font-size: var(--t-24);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--web-gold);
 }
-.ptop__nombre { font-size: var(--t-15); font-weight: 600; letter-spacing: -0.015em; }
+.ptop__nombre {
+  font-size: var(--t-11);
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--on-band-soft);
+}
+
+/* El menú, como el de la web: texto claro y la sección en la que se está,
+   subrayada en oro. */
+.ptop__menu { display: flex; align-items: stretch; gap: var(--s1); margin-left: clamp(16px, 3vw, 40px); align-self: stretch; }
+.ptop__menu a {
+  position: relative;
+  display: flex;
+  align-items: center;
+  padding: 0 12px;
+  font-size: var(--t-15);
+  font-weight: 500;
+  color: var(--on-band-soft);
+  text-decoration: none;
+  transition: color var(--fast) var(--ease);
+}
+.ptop__menu a::after {
+  content: '';
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: -12px;
+  height: 2px;
+  background: var(--web-gold);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform var(--base) var(--ease);
+}
+.ptop__menu a:hover { color: oklch(0.99 0 0); }
+.ptop__menu a.on { color: oklch(0.99 0 0); }
+.ptop__menu a.on::after { transform: scaleX(1); }
+.ptop__menu a:focus-visible { outline: 2px solid var(--web-gold-light); outline-offset: 2px; border-radius: 3px; }
 
 .ptop__precios {
   margin-left: auto;
-  font-size: var(--t-13);
+  font-size: var(--t-12);
   color: var(--on-band-soft);
-  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 .ptop__precios .dot { display: inline-block; margin-right: var(--s2); vertical-align: middle; }
-.ptop__precios b { font-weight: 600; color: var(--on-band); }
-.ptop__unidad { color: var(--on-band-soft); margin-left: 6px; opacity: 0.75; }
+.ptop__precios b { font-family: var(--font-cifra); font-weight: 500; color: oklch(0.99 0 0); }
+.ptop__unidad { margin-left: 6px; opacity: 0.75; }
 
-.ptop .btn.ghost {
-  color: var(--on-band-soft);
-  border-color: transparent;
-}
-.ptop .btn.ghost:hover:not(:disabled) {
-  background: oklch(1 0 0 / 0.10);
-  color: var(--on-band);
-}
+.ptop .btn.ghost { color: var(--on-band-soft); border-color: transparent; }
+.ptop .btn.ghost:hover:not(:disabled) { background: oklch(1 0 0 / 0.10); color: oklch(0.99 0 0); }
 
 /* ─── La banda ───────────────────────────────────────────────────────────────
-   Quién eres, a qué has venido y a cuánto está el 18k, de lado a lado. El
-   ámbar sobre el turquesa son los dos extremos del círculo de color: la cifra
-   se ve desde el otro lado del mostrador. */
+   El petróleo de la web con la cuadrícula fina de su portada, un filo dorado
+   debajo, y a la derecha la tarjeta de la cotización como la de la web. */
 
 .banda {
+  position: relative;
+  color: oklch(0.99 0 0);
   background:
-    radial-gradient(120% 140% at 88% 0%, oklch(0.36 0.058 210) 0%, transparent 62%),
-    linear-gradient(180deg, var(--band) 0%, var(--band-2) 100%);
-  color: var(--on-band);
-  border-bottom: 1px solid var(--band-line);
+    linear-gradient(oklch(1 0 0 / 0.045) 1px, transparent 1px) 0 0 / 36px 36px,
+    linear-gradient(90deg, oklch(1 0 0 / 0.045) 1px, transparent 1px) 0 0 / 36px 36px,
+    linear-gradient(160deg, var(--web-teal) 0%, var(--web-teal-dark) 100%);
+}
+.banda::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 2px;
+  background: linear-gradient(90deg, var(--web-gold), oklch(0.739 0.103 84 / 0.15) 70%, transparent);
 }
 .banda__interior {
   max-width: 1360px;
   margin: 0 auto;
-  padding: clamp(28px, 4vw, 52px) clamp(16px, 3vw, 40px);
+  padding: clamp(28px, 3.4vw, 44px) clamp(16px, 3vw, 40px);
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
   gap: clamp(24px, 4vw, 64px);
   flex-wrap: wrap;
 }
 .banda__quien { min-width: 0; }
-.banda__tienda {
-  display: block;
-  font-size: var(--t-11);
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-  font-weight: 500;
-  color: var(--amber);
-}
 .banda h1 {
-  font-family: var(--font-display);
-  font-size: clamp(34px, 4.2vw, 52px);
-  font-weight: 400;
-  letter-spacing: -0.025em;
+  margin-top: var(--s3);
+  font-size: clamp(38px, 4.4vw, 56px);
   line-height: 1.02;
-  margin-top: 10px;
+  color: oklch(0.99 0 0);
 }
-.banda__quien p {
+.banda h1 em { color: var(--web-gold-light); }
+
+/* Si ahora se puede cerrar, en una línea y con su luz: verde abierto, dorada
+   cuando quedan minutos, apagada cuando está cerrado. La palabra va siempre,
+   así que no depende del color. */
+.banda__horario {
   margin-top: var(--s4);
-  max-width: 50ch;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px var(--s2);
   font-size: var(--t-14);
-  line-height: 1.65;
+  color: oklch(0.99 0 0);
+  font-variant-numeric: tabular-nums;
+}
+.banda__luz {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--on-band-soft);
+  opacity: 0.55;
+}
+.banda__horario.is-abierto .banda__luz {
+  opacity: 1;
+  background: oklch(0.82 0.13 152);
+  box-shadow: 0 0 0 3px oklch(0.82 0.13 152 / 0.22);
+}
+.banda__horario.is-aviso .banda__luz {
+  background: var(--web-gold);
+  box-shadow: 0 0 0 3px oklch(0.739 0.103 84 / 0.3);
+}
+.banda__zona { color: var(--on-band-soft); }
+.banda__forzado {
+  font-size: var(--t-11);
+  padding: 1px 8px;
+  border: 1px dashed var(--on-band-soft);
+  border-radius: 999px;
   color: var(--on-band-soft);
 }
 
-.banda__precio { text-align: right; flex: 0 0 auto; }
-.banda__etiqueta {
+.banda__acciones {
+  margin-top: var(--s6);
+  display: flex;
+  align-items: center;
+  gap: var(--s3) var(--s5);
+  flex-wrap: wrap;
+}
+/* El botón dorado de la web («Consultar» en su menú): sobre el petróleo es lo
+   único que tiene que verse desde lejos. */
+.portal .btn.banda__nuevo {
+  height: 48px;
+  padding: 0 26px;
+  font-size: var(--t-15);
+  font-weight: 600;
+  background: var(--web-gold);
+  border-color: var(--web-gold);
+  color: var(--web-teal-dark);
+  box-shadow: 0 8px 24px -10px oklch(0.15 0.04 80 / 0.7);
+}
+.portal .btn.banda__nuevo:hover:not(:disabled) {
+  background: var(--web-gold-light);
+  border-color: var(--web-gold-light);
+  color: var(--web-teal-dark);
+  transform: translateY(-1px);
+}
+.portal .btn.banda__nuevo:disabled {
+  background: transparent;
+  border-color: var(--band-line);
+  color: var(--on-band-soft);
+  box-shadow: none;
+}
+.banda .btn:focus-visible,
+.banda a:focus-visible {
+  outline: 2px solid var(--web-gold-light);
+  outline-offset: 3px;
+}
+.banda__tel { font-size: var(--t-13); color: var(--on-band-soft); }
+.banda__tel a {
+  font-family: var(--font-cifra);
+  color: oklch(0.99 0 0);
+  text-decoration: underline;
+  text-decoration-color: var(--band-line);
+  text-underline-offset: 3px;
+}
+.banda__tel a:hover { text-decoration-color: currentColor; }
+
+/* La tarjeta de la cotización: blanca, con el filo dorado arriba, como la de
+   «Cotización en vivo» de la portada. */
+.banda__precio {
+  flex: 0 0 auto;
+  min-width: 290px;
+  padding: var(--s5) var(--s6) var(--s5);
+  background: var(--surface);
+  color: var(--ink);
+  border-top: 3px solid var(--web-gold);
+  border-radius: 12px;
+  box-shadow: var(--web-sombra-lg);
+}
+.banda__precio-cab {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s4);
+  font-size: var(--t-11);
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+.en-directo {
   display: inline-flex;
   align-items: center;
-  gap: var(--s2);
+  gap: 6px;
+  flex: none;
+  white-space: nowrap;
   font-size: var(--t-11);
-  letter-spacing: 0.09em;
+  font-weight: 700;
   text-transform: uppercase;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--up-tint);
+  color: var(--up);
+  letter-spacing: 0.08em;
+}
+.en-directo .dot { width: 6px; height: 6px; }
+.en-directo.is-parado { background: var(--gold-tint); color: var(--gold-ink); }
+.banda__ley {
+  margin-top: var(--s4);
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  font-family: var(--font-display);
+  font-size: var(--t-17);
   font-weight: 500;
-  color: var(--on-band-soft);
+  color: var(--ink-2);
 }
 .banda__cifra {
-  font-family: var(--font-display);
-  font-size: clamp(52px, 6.5vw, 76px);
-  font-weight: 400;
-  line-height: 0.95;
-  letter-spacing: -0.035em;
-  color: var(--amber);
   margin-top: var(--s2);
+  font-family: var(--font-cifra);
+  font-size: clamp(40px, 4.4vw, 52px);
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  color: var(--ink);
 }
 .banda__unidad {
-  font-family: var(--font-ui);
+  margin-left: 6px;
   font-size: var(--t-14);
   font-weight: 400;
   letter-spacing: 0;
-  color: var(--on-band-soft);
-  margin-left: 6px;
+  color: var(--ink-3);
 }
-.banda__delta { margin-top: var(--s2); font-size: var(--t-13); font-variant-numeric: tabular-nums; }
-.banda__delta.sube { color: oklch(0.82 0.13 152); }
-.banda__delta.baja { color: oklch(0.78 0.13 30); }
+.banda__precio .delta { margin-top: var(--s3); }
 
 /* ─── Cuerpo ─────────────────────────────────────────────────────────────── */
 
 .pmain { flex: 1; width: 100%; }
 
-/* El taller: el lote a la izquierda, con todo el ancho que quepa, y la tarifa
-   al lado, que es lo que se consulta mientras se monta. */
+/* La mesa: el historial a la izquierda, con todo el ancho que quepa, y la
+   tarifa al lado, que es lo que se consulta a menudo. */
 .ptrabajo {
   max-width: 1360px;
   margin: 0 auto;
-  padding: clamp(20px, 2.6vw, 32px) clamp(16px, 3vw, 40px) var(--s10);
+  padding: clamp(24px, 3vw, 40px) clamp(16px, 3vw, 40px) var(--s10);
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 340px;
+  grid-template-columns: minmax(0, 1fr) 360px;
   gap: clamp(20px, 2.4vw, 32px);
   align-items: start;
 }
@@ -187,14 +516,6 @@
   flex-direction: column;
   gap: var(--s4);
 }
-.ptrabajo__lado .pacciones.fin { margin-top: 0; }
-
-.panel--tarifa .tablon__resto {
-  margin-top: 0;
-  border-top: 0;
-  grid-template-columns: minmax(0, 1fr);
-}
-.panel--tarifa .tablon__pie { margin-top: var(--s4); }
 
 .pancho {
   max-width: 760px;
@@ -206,25 +527,11 @@
 }
 
 .pcabecera { margin-bottom: var(--s1); }
-.pcabecera__quien {
-  font-size: var(--t-11);
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  font-weight: 500;
-  color: var(--amber-ink);
-}
-.pcabecera h1 {
-  font-family: var(--font-display);
-  font-size: var(--t-38);
-  font-weight: 400;
-  letter-spacing: -0.02em;
-  line-height: 1.08;
-  margin-top: 10px;
-}
+.pcabecera h1 { margin-top: var(--s3); font-size: clamp(38px, 5vw, 52px); }
 .pcabecera p {
   margin-top: var(--s3);
   color: var(--ink-2);
-  font-size: var(--t-14);
+  font-size: var(--t-15);
   max-width: 58ch;
   line-height: 1.65;
 }
@@ -246,16 +553,30 @@
   text-align: center;
 }
 
-/* Las superficies del portal levantan más que las del panel: aquí no se está
-   trabajando ocho horas, se entra a hacer una cosa y hay que ver dónde. */
-.portal .panel { box-shadow: var(--shadow-md); }
+/* Las tarjetas de la web: blancas, esquina de 10 px y una sombra que apenas se
+   nota, teñida de petróleo. */
+.portal .panel {
+  border-radius: 10px;
+  border-color: oklch(0.2 0.02 221 / 0.09);
+  box-shadow: var(--web-sombra);
+  padding: var(--s6);
+}
+.panel__cab {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--s4);
+  margin-bottom: var(--s5);
+}
+.panel__cab .titulo { margin-top: var(--s2); font-size: var(--t-30); }
+.portal .panel > .panel__title { margin-bottom: var(--s4); }
 
 /* ─── La puerta ──────────────────────────────────────────────────────────────
    Entrar y registrarse. A la izquierda, lo que el cliente viene a saber; a la
    derecha, el trámite. Separados por una regla, no por dos cajas. */
 
 .puerta {
-  max-width: 1080px;
+  max-width: 1120px;
   margin: 0 auto;
   padding: clamp(32px, 6vw, 76px) clamp(16px, 4vw, 44px) var(--s10);
   display: grid;
@@ -267,7 +588,7 @@
 .puerta__tablon { position: relative; }
 
 /* El acceso no lleva tarjeta: lo separa una regla, como una columna de un
-   periódico. Una caja aquí sería una caja flotando en medio de la nada. */
+   periódico. */
 .puerta__acceso {
   min-width: 0;
   padding-left: clamp(28px, 4.5vw, 60px);
@@ -283,66 +604,115 @@
   box-shadow: none;
   animation: none;
 }
+/* El acceso es un formulario, pero no lleva el hueco entre bloques de los
+   formularios largos: sumado al margen de cada campo dejaba un vacío de casi
+   sesenta píxeles entre la contraseña y el botón. */
+.portal .login__card { gap: 0; }
+.puerta .login__card h1 { margin-top: var(--s4); font-size: clamp(40px, 4vw, 48px); }
+.puerta .login__sub { margin: var(--s2) 0 var(--s6); font-size: var(--t-14); color: var(--ink-2); }
+.puerta .login__actions { margin-top: var(--s2); }
+.puerta .login__actions .btn { height: 46px; font-size: var(--t-15); }
+.puerta .login__card .alert { margin: 0 0 var(--s4); }
+.puerta .login__foot {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
 
-/* El tablón de precios: no lleva caja. Se apoya en el papel y lo sostiene la
-   tipografía, que es lo que hace que parezca una pizarra de mostrador y no un
-   widget. */
+/* El tablón de precios: sin caja, sostenido por la tipografía, como la tabla
+   de la web. La cifra grande en la mono, la ley en la Cormorant. */
 .tablon { position: relative; padding-right: clamp(0px, 3vw, 40px); }
-.tablon__cab { display: flex; align-items: center; gap: var(--s2); }
+.tablon--lado { padding-right: 0; }
+.tablon__cab { display: flex; align-items: center; gap: var(--s3); }
 .tablon__ley {
   margin-top: var(--s6);
-  font-size: var(--t-14);
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  font-family: var(--font-display);
+  font-size: var(--t-20);
+  font-weight: 500;
   color: var(--ink-2);
 }
 .tablon__cifra {
-  font-family: var(--font-display);
-  font-size: clamp(56px, 9vw, 82px);
-  font-weight: 400;
-  line-height: 0.94;
-  letter-spacing: -0.035em;
-  margin-top: 2px;
+  margin-top: var(--s2);
+  font-family: var(--font-cifra);
+  font-size: clamp(52px, 7vw, 72px);
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: -0.04em;
 }
 .tablon__unidad {
-  font-family: var(--font-ui);
+  margin-left: 6px;
   font-size: var(--t-15);
   font-weight: 400;
   letter-spacing: 0;
   color: var(--ink-3);
-  margin-left: 4px;
 }
-.tablon__delta {
-  margin-top: var(--s3);
-  font-size: var(--t-13);
-  font-variant-numeric: tabular-nums;
-}
+.tablon__delta { margin-top: var(--s4); }
 
-/* El resto de la pizarra: dos columnas de renglones, como el cartel de detrás
-   del mostrador. Regla fina entre líneas, nada de casillas. */
-.tablon__resto {
-  margin-top: var(--s6);
+/* El resto de la pizarra: una columna por metal, con su pastilla, y las leyes
+   en su orden, de la más fina a la más baja. */
+.tablon__grupos {
+  margin-top: var(--s7);
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   column-gap: clamp(20px, 4vw, 48px);
-  border-top: 1px solid var(--line);
+  row-gap: var(--s6);
+  align-items: start;
 }
+.tablon__metal {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  padding-bottom: var(--s2);
+  border-bottom: 2px solid var(--web-teal);
+  font-size: var(--t-14);
+  font-weight: 600;
+  color: var(--web-teal);
+}
+.tablon__resto { display: flex; flex-direction: column; }
 .tablon__resto > div {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
   gap: var(--s3);
-  padding: 7px 0;
+  padding: 9px 2px;
   border-bottom: 1px solid var(--line-soft);
 }
-.tablon__resto dt { font-size: var(--t-13); color: var(--ink-2); }
-.tablon__resto dd { font-size: var(--t-14); font-weight: 500; }
+.tablon__resto dt {
+  font-family: var(--font-display);
+  font-size: var(--t-17);
+  font-weight: 600;
+  color: var(--ink);
+}
+.tablon__resto dd { font-family: var(--font-cifra); font-size: var(--t-15); font-weight: 500; }
+/* La ley de la cifra grande, señalada en su sitio de la lista. */
+.tablon__resto > .is-destacada { background: var(--web-gold-pale); box-shadow: inset 3px 0 0 var(--web-gold); padding-left: 10px; }
 
 .tablon__pie {
   margin-top: var(--s5);
   font-size: var(--t-12);
   line-height: 1.6;
   color: var(--ink-3);
-  max-width: 46ch;
+  max-width: 48ch;
 }
+/* Tarifa de respaldo: el mismo pie, en dorado, para que se vea. */
+.tablon__pie.tablon__respaldo {
+  margin-top: var(--s2);
+  color: var(--gold-ink);
+  font-weight: 500;
+}
+
+/* ─── La tarifa del panel ────────────────────────────────────────────────── */
+
+.panel--tarifa { border-top: 3px solid var(--web-gold); }
+.tarifa__cab { margin-bottom: var(--s5); }
+.tarifa__linea { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); }
+.tarifa__cab .titulo { margin-top: var(--s2); font-size: var(--t-30); }
+.panel--tarifa .tablon__grupos { margin-top: 0; grid-template-columns: minmax(0, 1fr); }
+.panel--tarifa .tablon__pie { margin-top: var(--s4); }
 
 /* ─── Formulario ─────────────────────────────────────────────────────────── */
 
@@ -356,6 +726,7 @@
 .campo { min-width: 0; }
 .campo.ancho { grid-column: 1 / -1; }
 .campo__ayuda { font-size: var(--t-11); color: var(--ink-3); margin-top: 5px; line-height: 1.5; }
+.portal .input { height: 40px; border-radius: 5px; }
 
 .acepto {
   display: flex;
@@ -375,18 +746,62 @@
   flex: 0 0 auto;
 }
 .acepto a { color: var(--accent); }
+.acepto--primero { margin-top: var(--s4); }
+.acepto--junto { margin-top: var(--s3); }
+.portal .select { height: 40px; border-radius: 5px; }
+
+/* Titular real: una ficha corta por persona, hasta cuatro. */
+.titulares { display: flex; flex-direction: column; gap: var(--s3); margin-top: var(--s4); }
+.titular {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: var(--s3) var(--s4) var(--s4);
+  min-width: 0;
+}
+.titular__leyenda {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  padding: 0 6px;
+  font-family: var(--font-display);
+  font-size: var(--t-17);
+  font-weight: 600;
+}
+.titular__leyenda .linky { font-family: var(--font-ui); font-size: var(--t-12); font-weight: 400; }
+.rejilla.rejilla--tres { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr); }
+.titulares__mas { align-self: flex-start; }
+
+/* Una pregunta de sí o no, con las dos respuestas a la vista. */
+.si-no { border: 0; padding: 0; margin: var(--s6) 0 0; min-width: 0; }
+.si-no legend { max-width: 70ch; line-height: 1.55; margin-bottom: var(--s3); }
+.si-no__opciones { display: flex; gap: var(--s2); margin-bottom: var(--s3); }
+.si-no__op {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 18px 8px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 5px;
+  font-size: var(--t-14);
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color var(--fast) var(--ease), background var(--fast) var(--ease);
+}
+.si-no__op:hover { border-color: var(--web-teal); }
+.si-no__op.on { border-color: var(--web-teal); background: var(--web-teal-light); box-shadow: inset 0 0 0 1px var(--web-teal); }
+.si-no__op input { accent-color: var(--web-teal); width: 16px; height: 16px; }
 
 /* ─── Estado de la solicitud ─────────────────────────────────────────────── */
 
 .estado {
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: var(--radius);
-  padding: var(--s5);
-  box-shadow: var(--shadow-sm);
+  border-radius: 10px;
+  padding: var(--s5) var(--s6);
+  box-shadow: var(--web-sombra);
 }
 .estado__cabeza { display: flex; align-items: center; gap: 10px; }
-.estado h2 { font-size: var(--t-17); }
+.estado h2 { font-family: var(--font-display); font-size: var(--t-24); font-weight: 600; letter-spacing: -0.01em; }
 .estado p { margin-top: var(--s2); font-size: var(--t-14); line-height: 1.65; color: var(--ink-2); max-width: 62ch; }
 .estado__nota {
   margin-top: var(--s3);
@@ -399,9 +814,9 @@
 .estado__pie { font-size: var(--t-12); color: var(--ink-3); }
 
 .estado.is-info { border-color: var(--accent-line); background: var(--accent-tint); }
-.estado.is-info .dot { background: var(--accent); box-shadow: 0 0 0 3px oklch(0.46 0.077 213 / 0.16); }
-.estado.is-warn { border-color: var(--gold-line); background: var(--gold-tint); }
-.estado.is-warn .dot { background: var(--gold); box-shadow: 0 0 0 3px oklch(0.73 0.10 78 / 0.22); }
+.estado.is-info .dot { background: var(--accent); box-shadow: 0 0 0 3px oklch(0.384 0.066 221 / 0.16); }
+.estado.is-warn { border-color: var(--gold-line); background: var(--web-gold-pale); }
+.estado.is-warn .dot { background: var(--web-gold); box-shadow: 0 0 0 3px oklch(0.739 0.103 84 / 0.25); }
 .estado.is-ok { border-color: var(--up-line); background: var(--up-tint); }
 .estado.is-ok .dot { background: var(--up); box-shadow: 0 0 0 3px oklch(0.50 0.13 150 / 0.18); }
 .estado.is-bad { border-color: var(--down-line); background: var(--down-tint); }
@@ -419,8 +834,8 @@
   min-height: 108px;
   padding: var(--s5);
   border: 1px dashed var(--line-strong);
-  border-radius: var(--radius);
-  background: transparent;
+  border-radius: 10px;
+  background: var(--web-off-white);
   color: var(--ink-3);
   cursor: pointer;
   text-align: center;
@@ -431,7 +846,7 @@
 .soltar:hover,
 .soltar.encima { border-color: var(--accent); background: var(--accent-tint); border-style: solid; }
 .soltar.lleno { cursor: default; opacity: 0.6; }
-.soltar.lleno:hover { border-color: var(--line-strong); background: transparent; border-style: dashed; }
+.soltar.lleno:hover { border-color: var(--line-strong); background: var(--web-off-white); border-style: dashed; }
 
 .barra {
   flex: 1;
@@ -447,277 +862,398 @@
   transition: width var(--base) var(--ease);
 }
 
-/* ─── Cierres ────────────────────────────────────────────────────────────── */
+/* ─── Tus cierres ────────────────────────────────────────────────────────── */
 
-/* Los dos pasos: primero el quilataje, después el resumen. */
-.pasos {
-  list-style: none;
-  display: flex;
+/* Los cierres son asientos, no tarjetas: una fila por solicitud bajo la
+   cabecera en petróleo de las tablas de la web, y el desglose debajo cuando se
+   abre. */
+.historial__lista { list-style: none; }
+
+.hc__cabecera,
+.hc__fila {
+  display: grid;
+  grid-template-columns:
+    minmax(128px, 1.1fr) minmax(112px, 1fr) minmax(112px, 1fr) minmax(56px, 0.55fr)
+    minmax(168px, 1.15fr) 20px;
   align-items: center;
   gap: var(--s3);
-  margin: var(--s1) 0 var(--s4);
-  font-size: var(--t-13);
-  color: var(--ink-3);
 }
-.pasos__p { display: flex; align-items: center; gap: var(--s2); }
-.pasos__p + .pasos__p::before {
-  content: '';
-  width: 28px;
-  height: 1px;
-  background: var(--line-strong);
-  margin-right: var(--s1);
+.hc__cabecera {
+  padding: 11px var(--s4);
+  border-radius: 6px 6px 0 0;
+  background: var(--web-teal);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  color: oklch(1 0 0 / 0.72);
 }
-.pasos__n {
-  display: inline-grid;
-  place-items: center;
-  width: 21px;
-  height: 21px;
-  border-radius: 50%;
-  border: 1px solid var(--line-strong);
-  font-size: var(--t-11);
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-}
-.pasos__p.on { color: var(--ink); font-weight: 500; }
-.pasos__p.on .pasos__n { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
-.pasos__p.hecho { color: var(--accent-deep); }
-.pasos__p.hecho .pasos__n { border-color: var(--accent); color: var(--accent); }
+.hc__cabecera::after { content: ''; }
 
-.metales { display: flex; gap: var(--s2); margin: var(--s4) 0 var(--s3); }
+.hc { border-bottom: 1px solid var(--line-soft); }
+.hc:last-child { border-bottom: 0; }
 
-/* El lote es un libro de cuentas, no una rejilla de tarjetas: un renglón por
-   ley, con su precio, su peso y su importe alineados en columna. Así se lee
-   igual que el cartel de detrás del mostrador. */
-.leyes { margin-top: var(--s3); }
-.leyes th[scope='row'] {
-  width: 1%;
-  text-align: left;
-  font-size: var(--t-14);
-  font-weight: 500;
-  text-transform: none;
-  letter-spacing: 0;
+.hc__fila {
+  width: 100%;
+  padding: 14px var(--s4);
+  border: 0;
+  background: transparent;
   color: var(--ink);
-  padding: 10px 10px 10px 0;
-  border-bottom: 1px solid var(--line-soft);
-  white-space: nowrap;
+  font: inherit;
+  font-size: var(--t-13);
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--fast) var(--ease);
 }
-.leyes tr:last-child th[scope='row'] { border-bottom: 0; }
-.leyes td { vertical-align: middle; }
-.leyes .stepper { display: inline-flex; }
-.ley__nombre { cursor: pointer; }
-.ley__precio-estrecho { display: none; }
-/* Las cifras se agrupan a la derecha, en columnas de ancho fijo: así caen unas
-   debajo de otras por mucho que la mesa se ensanche. */
-.ley__precio { color: var(--ink-3); white-space: nowrap; }
-.leyes thead th:nth-child(2),
-.leyes td.ley__precio { width: 150px; text-align: right; }
-.leyes thead th:nth-child(3),
-.leyes tbody td:nth-child(3) { width: 170px; }
-.leyes thead th:nth-child(4),
-.leyes td.ley__importe { width: 170px; }
-.ley__importe { width: 1%; white-space: nowrap; font-weight: 500; }
+.hc__fila:hover,
+.hc.is-open > .hc__fila { background: var(--web-teal-light); }
+.hc__fila:focus-visible { outline: none; box-shadow: inset var(--ring); }
+.hc__ref { color: var(--web-teal); font-weight: 500; }
+.hc__fecha,
+.hc__leyes { color: var(--ink-3); font-family: var(--font-cifra); font-size: var(--t-12); }
+.hc__modalidad { font-family: var(--font-display); font-size: var(--t-17); font-weight: 600; color: var(--ink); }
+.hc__abrir { justify-self: end; color: var(--ink-3); font-size: var(--t-17); line-height: 1; }
+.hc__salto { display: none; }
 
-/* La ley que lleva peso se enciende: es lo que permite ver el lote de un
-   vistazo sin sumar de cabeza. */
-.ley.is-on th[scope='row'],
-.ley.is-on td { background: var(--accent-tint); }
-.ley.is-on .ley__importe { color: var(--accent-deep); font-weight: 600; }
-.ley.is-on:hover th[scope='row'],
-.ley.is-on:hover td { background: oklch(0.945 0.028 213); }
-.ley.is-bad th[scope='row'],
-.ley.is-bad td { background: var(--down-tint); }
+/* La solicitud recién mandada se enciende un momento al aparecer: es la que se
+   acaba de crear, y así se encuentra sin buscarla. */
+.hc.is-nuevo > .hc__fila { animation: hc-nuevo 2.6s var(--ease) both; }
+@keyframes hc-nuevo {
+  from { background: var(--web-gold-pale); }
+  to { background: transparent; }
+}
 
-.stepper {
-  align-items: center;
-  border: 1px solid var(--line-strong);
+.hc__detalle { padding: var(--s3) var(--s4) var(--s5); background: oklch(0.961 0.010 220 / 0.45); }
+.hc__detalle .mini { max-width: 560px; }
+.hc__pedido,
+.hc__nota {
+  margin-top: var(--s3);
+  padding: 10px 12px;
   border-radius: var(--radius-sm);
   background: var(--surface);
-  overflow: hidden;
+  border: 1px solid var(--line-soft);
+  font-size: var(--t-13);
+  max-width: 560px;
 }
-.stepper:focus-within { border-color: var(--accent); box-shadow: var(--ring); }
+.hc__pedido ul { margin: 6px 0 0 18px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.hc__aviso { margin-top: var(--s3); font-size: var(--t-13); line-height: 1.6; color: var(--web-gold-ink); }
+.hc__acciones { margin-top: var(--s3); display: flex; flex-wrap: wrap; gap: var(--s2) var(--s5); font-size: var(--t-13); }
+.linky.danger { color: var(--down); text-decoration-color: var(--down-line); }
+
+.historial__vacio {
+  padding: var(--s6);
+  border: 1px dashed var(--line-strong);
+  border-radius: 10px;
+  background: var(--web-off-white);
+}
+.historial__vacio .titulo { font-size: var(--t-24); }
+.historial__vacio p { margin-top: var(--s2); max-width: 62ch; font-size: var(--t-14); line-height: 1.65; color: var(--ink-2); }
+.historial__vacio .btn { margin-top: var(--s5); }
+
+/* Las tablas pequeñas de un desglose, con las cifras en la mono. */
+.portal .mini td.num,
+.portal .mini td .num { font-family: var(--font-cifra); }
+
+/* ─── Contador de gramos ─────────────────────────────────────────────────── */
+
+.stepper {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--line-strong);
+  border-radius: 5px;
+  background: var(--surface);
+  overflow: hidden;
+  transition: border-color var(--fast) var(--ease), box-shadow var(--fast) var(--ease);
+}
+.stepper:hover { border-color: var(--ink-4); }
+.stepper:focus-within { border-color: var(--web-teal); box-shadow: var(--ring); }
 .stepper__btn {
-  width: 26px;
-  height: 28px;
+  width: 34px;
+  height: 34px;
   flex: none;
   border: 0;
   background: transparent;
   color: var(--ink-2);
-  font-size: var(--t-15);
+  font-size: var(--t-17);
   line-height: 1;
   cursor: pointer;
   transition: background var(--fast) var(--ease), color var(--fast) var(--ease);
 }
-.stepper__btn:hover:not(:disabled) { background: var(--sunken); color: var(--accent-deep); }
+.stepper__btn:hover:not(:disabled) { background: var(--web-teal-light); color: var(--web-teal); }
 .stepper__btn:disabled { opacity: 0.28; cursor: not-allowed; }
 .stepper__campo {
-  width: 54px;
-  height: 28px;
+  width: 72px;
+  height: 34px;
   border: 0;
   background: transparent;
   padding: 0;
   color: inherit;
-  font: inherit;
-  font-size: var(--t-14);
-  font-weight: 600;
+  font-family: var(--font-cifra);
+  font-size: var(--t-15);
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
   text-align: right;
 }
 .stepper__campo:focus { outline: none; }
 .stepper__campo::placeholder { color: var(--ink-4); font-weight: 400; }
-.stepper__u { font-size: var(--t-11); color: var(--ink-3); padding: 0 7px 0 3px; }
+.stepper__u { font-family: var(--font-cifra); font-size: var(--t-12); color: var(--ink-3); padding: 0 6px 0 4px; }
 
-.lote__tabla { margin-top: var(--s5); }
-.lote__tabla tr.is-bad td { background: var(--down-tint); color: var(--down); }
+/* ─── La ventana de un cierre nuevo ──────────────────────────────────────── */
 
-/* Una sola voz en la puerta: el titular del acceso comparte tipo con la cifra
-   del tablón, que es lo que hace que las dos columnas sean la misma página. */
-.puerta .login__card h1 {
-  font-family: var(--font-display);
-  font-size: var(--t-30);
-  font-weight: 400;
-  letter-spacing: -0.02em;
-}
-
-/* El total de un cierre es el momento de la pantalla: va en la editorial. */
-.portal .total b {
-  font-family: var(--font-display);
-  font-size: var(--t-38);
-  font-weight: 400;
-  letter-spacing: -0.03em;
-}
-
-/* Los cierres tampoco son tarjetas: son asientos. Una regla entre cada uno y
-   el importe siempre en la misma columna, para poder recorrerlos con la vista. */
-.cierres { list-style: none; display: flex; flex-direction: column; }
-.cierre {
-  padding: var(--s3) var(--s2);
-  margin: 0 calc(var(--s2) * -1);
-  border-bottom: 1px solid var(--line-soft);
-  border-radius: var(--radius-xs);
-  transition: background var(--fast) var(--ease);
-}
-.cierre:last-child { border-bottom: 0; }
-.cierre:hover { background: var(--sunken); }
-.cierre__cabeza {
-  display: flex;
-  align-items: baseline;
-  gap: var(--s3);
-  flex-wrap: wrap;
-}
-.cierre__ref {
-  border: 0;
-  background: none;
+/* El <dialog> nativo: deja el resto de la página inerte, mete el foco dentro y
+   cierra con Esc. Por fuera es la tarjeta de la web: blanca, con el filo
+   dorado arriba. Por dentro, aire: es una pantalla en la que se escriben
+   cifras de dinero, y tiene que poder leerse con calma. El cuerpo se desplaza
+   si hace falta; el botón de enviar se queda siempre a la vista, abajo. */
+.modal {
+  width: min(1080px, calc(100vw - 48px));
+  max-width: none;
+  max-height: none;
+  margin: auto;
   padding: 0;
-  font-family: var(--font-mono);
-  font-size: var(--t-13);
-  font-weight: 400;
-  color: var(--accent);
-  cursor: pointer;
-  text-decoration: underline;
-  text-decoration-color: var(--accent-line);
-  text-underline-offset: 3px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  overflow: visible;
 }
-.cierre__ref:hover { color: var(--accent-deep); text-decoration-color: currentColor; }
-.cierre__lineas,
-.cierre__fecha { font-size: var(--t-12); color: var(--ink-3); }
-.cierre__total {
-  margin-left: auto;
-  font-size: var(--t-17);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
+.modal.is-hecho { width: min(700px, calc(100vw - 48px)); }
+.modal::backdrop { background: oklch(0.2 0.035 221 / 0.6); }
+/* Con la ventana abierta, la página de detrás no se mueve. */
+body:has(dialog.modal[open]) { overflow: hidden; }
+.modal[open] { animation: modal-entra var(--base) var(--ease); }
+@keyframes modal-entra {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
 }
-.cierre__aviso {
-  margin-top: var(--s2);
-  font-size: var(--t-12);
-  line-height: 1.6;
-  color: var(--gold-ink);
-}
-.cierre__nota {
-  margin-top: var(--s2);
-  padding: 10px 12px;
-  border-radius: var(--radius-sm);
-  background: var(--sunken);
-  border: 1px solid var(--line-soft);
-  font-size: var(--t-13);
-}
-.cierre .mini { margin-top: var(--s3); }
-.cierre__papel { margin-top: var(--s3); font-size: var(--t-13); }
 
-details.mas {
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
+.modal .modal__marco {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  max-height: min(94vh, 1000px);
   background: var(--surface);
-  box-shadow: var(--shadow-sm);
+  border-top: 3px solid var(--web-gold);
+  border-radius: 12px;
+  box-shadow: var(--web-sombra-lg), 0 2px 6px oklch(0.2 0.03 221 / 0.18);
+  overflow: hidden;
 }
-details.mas > summary {
-  cursor: pointer;
-  padding: var(--s4) var(--s5);
-  font-weight: 600;
-  font-size: var(--t-14);
-  list-style: none;
+
+.modal__cab {
+  position: relative;
+  padding: var(--s8) var(--s9) var(--s6);
+}
+.modal__titulo { margin-top: var(--s3); font-size: clamp(34px, 3.8vw, 46px); padding-right: 40px; }
+.modal__sub {
+  margin-top: var(--s3);
+  max-width: 60ch;
+  font-size: var(--t-15);
+  line-height: 1.65;
+  color: var(--ink-2);
+}
+.modal__sub strong { color: var(--ink); }
+.modal__cerrar {
+  position: absolute;
+  top: 18px;
+  right: 18px;
+}
+.portal .modal__cerrar.btn.icon { width: 40px; height: 40px; font-size: var(--t-24); color: var(--ink-3); }
+
+/* Hasta cuándo se cierra y de qué cotización sale el precio: una línea en
+   gris, sin caja. */
+.nc-contexto {
+  margin-top: var(--s4);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px var(--s5);
+  font-size: var(--t-13);
+  color: var(--ink-3);
+}
+.nc-contexto b { font-family: var(--font-cifra); font-weight: 500; color: var(--ink-2); }
+.nc-contexto__hora { display: inline-flex; align-items: center; gap: 8px; color: var(--ink-2); font-weight: 500; }
+.nc-contexto__hora.is-aviso { color: var(--web-gold-ink); }
+
+.modal__cuerpo {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--s2) var(--s9) var(--s8);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s7);
+}
+.modal__cuerpo > .alert { margin-top: 0; }
+
+.modal__pie {
   display: flex;
   align-items: center;
-  gap: var(--s2);
+  gap: var(--s4);
+  padding: var(--s5) var(--s9);
+  border-top: 1px solid var(--line);
+  background: var(--web-off-white);
 }
-details.mas > summary::-webkit-details-marker { display: none; }
-details.mas > summary::before {
-  content: '+';
+.modal__estado { margin-right: auto; font-size: var(--t-14); color: var(--ink-3); }
+.modal__estado.listo { color: var(--ink); font-weight: 500; }
+.modal__pie .btn { height: 48px; padding: 0 22px; font-size: var(--t-15); }
+.modal__pie .btn.primary { padding: 0 28px; }
+
+/* Oro y plata, uno al lado del otro, sin cajas: cada metal es su titular con
+   la pastilla y un filo petróleo debajo, como en la tarifa, y las leyes en
+   renglones con aire. */
+.nc-lote {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s8) var(--s9);
+  align-items: start;
+}
+.nc-tabla { width: 100%; border-collapse: collapse; }
+.nc-metal__titulo {
+  caption-side: top;
+  padding-bottom: var(--s3);
+  text-align: left;
+  border-bottom: 2px solid var(--web-teal);
+}
+.nc-metal__titulo .insignia { margin-right: 12px; }
+.nc-metal__titulo b {
+  font-family: var(--font-display);
+  font-size: var(--t-30);
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  vertical-align: middle;
+}
+.nc-tabla thead th {
+  padding: 14px 4px 10px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
   color: var(--ink-3);
-  font-weight: 400;
+  white-space: nowrap;
 }
-details.mas[open] > summary::before { content: '−'; }
-details.mas > summary:hover { color: var(--accent-deep); }
-details.mas .panel {
-  border: 0;
-  box-shadow: none;
-  border-top: 1px solid var(--line-soft);
-  border-radius: 0;
+.nc-tabla thead th.right { text-align: right; }
+.nc-ley th[scope='row'],
+.nc-ley td {
+  padding: 10px 4px;
+  border-bottom: 1px solid var(--line-soft);
+  vertical-align: middle;
+  transition: background var(--fast) var(--ease);
 }
+.nc-ley:last-child th[scope='row'],
+.nc-ley:last-child td { border-bottom: 0; }
+.nc-ley th[scope='row'] {
+  width: 30%;
+  padding-left: 12px;
+  text-align: left;
+  white-space: nowrap;
+}
+.nc-ley__precio { padding-right: 12px !important; }
+.nc-ley label {
+  cursor: pointer;
+  font-family: var(--font-display);
+  font-size: var(--t-24);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.nc-ley__precio {
+  text-align: right;
+  font-family: var(--font-cifra);
+  font-size: var(--t-15);
+  font-weight: 500;
+  white-space: nowrap;
+}
+.nc-ley__error { display: block; margin-top: 4px; font-size: var(--t-11); color: var(--down); }
+
+/* La ley que lleva peso se marca con el oro de la casa: un filo a la izquierda
+   y el fondo crema. El lote se ve de un vistazo, sin sumar. */
+.nc-ley.is-on th[scope='row'],
+.nc-ley.is-on td { background: var(--web-gold-pale); }
+.nc-ley.is-on th[scope='row'] { box-shadow: inset 3px 0 0 var(--web-gold); }
+.nc-ley.is-on .nc-ley__precio { color: var(--web-teal); }
+.nc-ley.is-bad th[scope='row'],
+.nc-ley.is-bad td { background: var(--down-tint); }
+.nc-ley.is-bad th[scope='row'] { box-shadow: inset 3px 0 0 var(--down); }
+
+/* La elección del final: dos opciones grandes, con sitio para leerlas. */
+.nc-modalidad { border: 0; padding: 0; margin: 0; min-width: 0; }
+.nc-modalidad legend { margin-bottom: var(--s4); }
+.nc-modalidad__opciones {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s4);
+}
+.nc-opcion {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s3);
+  padding: var(--s5);
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: var(--surface);
+  cursor: pointer;
+  transition: border-color var(--fast) var(--ease), background var(--fast) var(--ease), box-shadow var(--fast) var(--ease);
+}
+.nc-opcion:hover { border-color: var(--web-teal); }
+.nc-opcion.on {
+  border-color: var(--web-teal);
+  background: var(--web-teal-light);
+  box-shadow: inset 0 0 0 1px var(--web-teal);
+}
+.nc-opcion:has(input:focus-visible) { box-shadow: var(--ring), inset 0 0 0 1px var(--web-teal); }
+.nc-opcion input {
+  width: 18px;
+  height: 18px;
+  margin-top: 6px;
+  flex: none;
+  accent-color: var(--web-teal);
+}
+.nc-opcion b {
+  display: block;
+  font-family: var(--font-display);
+  font-size: var(--t-24);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.nc-opcion small { display: block; margin-top: 4px; font-size: var(--t-14); line-height: 1.55; color: var(--ink-2); }
+
+/* La confirmación. */
+.nc-hecho-ref {
+  display: inline-block;
+  margin-top: var(--s4);
+  padding: 7px 14px;
+  border-radius: 5px;
+  background: var(--web-teal-dark);
+  color: oklch(0.99 0 0);
+  font-family: var(--font-cifra);
+  font-size: var(--t-15);
+  letter-spacing: 0.02em;
+}
+.nc-modalidad-hecha { display: flex; align-items: baseline; gap: var(--s4); flex-wrap: wrap; }
+.nc-modalidad-hecha b { font-family: var(--font-display); font-size: var(--t-24); font-weight: 600; }
+.nc-resumen .nc-tabla td { padding: 12px 4px; border-bottom: 1px solid var(--line-soft); }
+.nc-resumen .nc-tabla tr:last-child td { border-bottom: 0; }
+.nc-resumen .nc-tabla td:first-child { font-family: var(--font-display); font-size: var(--t-20); font-weight: 600; }
+.nc-resumen .nc-tabla td.right { text-align: right; font-family: var(--font-cifra); font-weight: 500; }
 
 /* ─── Adaptación ─────────────────────────────────────────────────────────── */
 
-/* Por debajo de esto la columna del lote se queda sin sitio para sus cuatro
-   columnas de cifras: la tarifa se va abajo y el lote se queda con el ancho. */
+/* Por debajo de esto el historial se queda sin sitio para sus columnas: la
+   tarifa se va abajo y la lista se queda con el ancho. */
 @media (max-width: 1100px) {
   .ptrabajo { grid-template-columns: minmax(0, 1fr); }
   .ptrabajo__lado { position: static; }
-  .panel--tarifa .tablon__resto {
+  .panel--tarifa .tablon__grupos {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     column-gap: var(--s7);
   }
 }
 
-@media (max-width: 700px) {
-  .banda__interior { align-items: flex-start; }
-  .banda__precio { text-align: left; }
-  .ptrabajo { padding-left: var(--s3); padding-right: var(--s3); }
-  .portal .panel { padding: var(--s4); }
-  .leyes thead th:nth-child(2),
-  .leyes td.ley__precio { width: 96px; }
-  .leyes thead th:nth-child(3),
-  .leyes tbody td:nth-child(3) { width: 128px; }
-  .leyes thead th:nth-child(4),
-  .leyes td.ley__importe { width: 108px; }
-  .panel--tarifa .tablon__resto { grid-template-columns: minmax(0, 1fr); }
-}
-
-/* Móvil: la columna del precio por gramo se pliega debajo del nombre de la ley
-   y la mesa se queda en tres columnas, que es lo que cabe. */
-@media (max-width: 560px) {
-  .leyes thead th:nth-child(2),
-  .leyes td.ley__precio { display: none; }
-  .ley__precio-estrecho {
-    display: block;
-    margin-top: 1px;
-    font-size: var(--t-11);
-    font-weight: 400;
-    color: var(--ink-3);
-  }
-  .leyes thead th:nth-child(3),
-  .leyes tbody td:nth-child(3) { width: 122px; }
-  .leyes thead th:nth-child(4),
-  .leyes td.ley__importe { width: 96px; }
-  .leyes th[scope='row'] { white-space: normal; }
+/* La ventana: oro y plata uno debajo del otro, y las dos opciones al lado. */
+@media (max-width: 880px) {
+  .nc-lote { grid-template-columns: minmax(0, 1fr); }
+  .nc-modalidad__opciones { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @media (max-width: 940px) {
@@ -738,19 +1274,72 @@ details.mas .panel {
     border-top: 1px solid var(--line);
   }
   .tablon { padding-right: 0; }
-  .tablon__resto { grid-template-columns: minmax(0, 1fr); }
 }
 
 @media (max-width: 720px) {
   .ptop { flex-wrap: wrap; gap: var(--s2) var(--s4); }
   .ptop__precios { margin-left: 0; order: 3; flex-basis: 100%; }
   .ptop .btn.ghost { margin-left: auto; }
-  .rejilla { grid-template-columns: minmax(0, 1fr); }
+  /* El menú baja a su propio renglón, a todo lo ancho. */
+  .ptop__menu { order: 4; flex-basis: 100%; margin: 0 -12px; align-self: auto; }
+  .ptop__menu a { padding: 6px 12px; }
+  .ptop__menu a::after { bottom: 0; }
+  .rejilla,
+  .rejilla.rejilla--tres { grid-template-columns: minmax(0, 1fr); }
   .campo.ancho { grid-column: auto; }
   .datos > div { flex-direction: column; gap: 2px; }
   .datos dt { flex: none; font-size: var(--t-12); }
   .pacciones .btn { flex: 1 1 auto; }
   .doc { flex-wrap: wrap; }
-  .cierre__total { margin-left: 0; flex-basis: 100%; }
   .barra { flex-basis: 100%; order: 3; }
+}
+
+@media (max-width: 700px) {
+  .banda__interior { align-items: stretch; }
+  .banda__precio { min-width: 0; flex: 1 1 100%; }
+  .ptrabajo { padding-left: var(--s3); padding-right: var(--s3); }
+  .portal .panel { padding: var(--s5) var(--s4); }
+  .panel__cab .titulo { font-size: var(--t-24); }
+
+  /* Cada cierre en dos renglones: la referencia con su estado, y debajo la
+     fecha, la modalidad y las leyes. */
+  .hc__cabecera { display: none; }
+  .historial__lista { border-top: 2px solid var(--web-teal); }
+  .hc__fila { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--s3); padding: 12px var(--s2); }
+  .hc__ref { flex: 1 1 auto; }
+  .hc__estado { order: 1; }
+  .hc__abrir { order: 2; }
+  .hc__salto { display: block; order: 3; flex-basis: 100%; height: 0; }
+  .hc__fecha { order: 4; }
+  .hc__modalidad { order: 5; font-size: var(--t-15); }
+  .hc__leyes { order: 6; }
+  .hc__detalle { padding-left: var(--s2); padding-right: var(--s2); }
+}
+
+/* En el móvil la ventana es la pantalla entera: el lote se rellena con el
+   pulgar y no hay sitio para márgenes alrededor. */
+@media (max-width: 640px) {
+  .modal { width: 100vw; height: 100dvh; margin: 0; }
+  .modal.is-hecho { width: 100vw; }
+  .modal .modal__marco { height: 100dvh; max-height: 100dvh; border-radius: 0; }
+  .modal__cab,
+  .modal__cuerpo,
+  .modal__pie { padding-left: var(--s4); padding-right: var(--s4); }
+  .modal__cab { padding-top: var(--s7); padding-bottom: var(--s5); }
+  .modal__cuerpo { gap: var(--s6); padding-bottom: var(--s6); }
+  .modal__titulo { font-size: 32px; }
+  .nc-lote { gap: var(--s7); }
+  .nc-ley th[scope='row'] { padding-left: 10px; }
+  .nc-ley__precio { padding-right: 10px !important; }
+  .nc-modalidad__opciones { grid-template-columns: minmax(0, 1fr); }
+  .modal__pie { flex-wrap: wrap; }
+  .modal__estado { flex-basis: 100%; }
+  .modal__pie .btn { flex: 1 1 auto; }
+}
+
+@media (max-width: 400px) {
+  .tablon__grupos,
+  .panel--tarifa .tablon__grupos { grid-template-columns: minmax(0, 1fr); }
+  .stepper__btn { width: 30px; }
+  .stepper__campo { width: 60px; }
 }

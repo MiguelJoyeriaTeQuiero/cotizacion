@@ -62,8 +62,10 @@ export const api = {
 
   cierres: () => request('/api/cierres'),
   cierre: (ref) => request(`/api/cierres?ref=${encodeURIComponent(ref)}`),
-  pedirCierre: (lineas) => request('/api/cierres', { method: 'POST', body: { lineas } }),
-  anularCierre: (ref) => request('/api/cierres', { method: 'DELETE', body: { ref } }),
+  pedirCierre: (lineas, modalidad) => request('/api/cierres', { method: 'POST', body: { modalidad, lineas } }),
 
+  // La web pública y, con la cuenta aprobada, la tarifa para cerrar: las leyes
+  // que se pueden cerrar (también las que no se anuncian) y el horario.
   precios: () => request('/api/prices'),
+  tarifa: () => request('/api/cierres?vista=tarifa'),
 }

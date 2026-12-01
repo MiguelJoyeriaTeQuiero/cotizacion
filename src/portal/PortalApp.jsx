@@ -2,7 +2,10 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { upload } from '@vercel/blob/client'
 import { api, SinSesion } from './api'
 import { Cierres } from './Cierre'
-import { usePrecios as useTarifa } from './usePrecios'
+import { NuevoCierre } from './NuevoCierre'
+import { TarifaProvider, usePrecios as useTarifa, useHorario } from './usePrecios'
+import { cifra, fecha, iban, porGramo } from '../shared/formato'
+import { PHONES } from '../contactInfo'
 
 // Portal de clientes de Te Quiero Metales.
 //
@@ -49,16 +52,11 @@ function fmtTamano(bytes) {
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`
 }
 
-function fmtFecha(iso) {
-  if (!iso) return '—'
-  const d = new Date(iso)
-  return Number.isNaN(d.getTime()) ? '—' : d.toLocaleString('es-ES', { dateStyle: 'long', timeStyle: 'short' })
-}
+// El teléfono de la casa, el mismo que publica la web.
+const TELEFONO = PHONES[0]
 
-function fmtDec(v, dec = 2) {
-  return Number.isFinite(v)
-    ? v.toLocaleString('es-ES', { minimumFractionDigits: dec, maximumFractionDigits: dec })
-    : '—'
+function Telefono() {
+  return <a className="linky" href={`tel:+34${TELEFONO.tel}`}>{TELEFONO.label}</a>
 }
 
 // Nombre de archivo convertido en algo legible, para no obligar a escribir la
@@ -108,8 +106,17 @@ function leerBase64(file) {
 
 // ─── Cabecera ────────────────────────────────────────────────────────────────
 
-function Cabecera({ cliente, onSalir }) {
+// Con la cuenta aprobada, el portal tiene dos sitios: los cierres, que es a lo
+// que se viene, y la cuenta (datos de la tienda y documentación), que se mira
+// de vez en cuando. Van en la barra, como el menú de la web.
+const VISTAS = [
+  { id: 'cierres', etiqueta: 'Cierres' },
+  { id: 'cuenta', etiqueta: 'Tu cuenta' },
+]
+
+function Cabecera({ cliente, vista, onVista, onSalir }) {
   const market = usePrecios()
+  const conMenu = cliente?.estado === 'aprobado'
 
   return (
     <header className="ptop">
@@ -118,10 +125,26 @@ function Cabecera({ cliente, onSalir }) {
         <span className="ptop__nombre">Portal de clientes</span>
       </a>
 
+      {conMenu && (
+        <nav className="ptop__menu" aria-label="Secciones del portal">
+          {VISTAS.map(v => (
+            <a
+              key={v.id}
+              href={`#/${v.id}`}
+              className={vista === v.id ? 'on' : undefined}
+              aria-current={vista === v.id ? 'page' : undefined}
+              onClick={(e) => { e.preventDefault(); onVista(v.id) }}
+            >
+              {v.etiqueta}
+            </a>
+          ))}
+        </nav>
+      )}
+
       {market?.fixing && (
         <p className="ptop__precios">
           <span className={`dot${market.stale ? ' stale' : ' live'}`} aria-hidden="true" />
-          Oro <b>{fmtDec(market.fixing.gold)} €</b> · Plata <b>{fmtDec(market.fixing.silver)} €</b>
+          Oro <b>{cifra(market.fixing.gold)} €</b> · Plata <b>{cifra(market.fixing.silver)} €</b>
           <span className="ptop__unidad">la onza</span>
         </p>
       )}
@@ -161,6 +184,59 @@ function usePrecios() {
   return useTarifa().precios
 }
 
+// Dentro del grupo «Oro» sobra repetir «Oro» en cada renglón: se lee «24k»,
+// «18k», como en el cartel del mostrador. Si la etiqueta no empieza por el
+// metal (la escribe el panel), se deja como venga.
+function leyCorta(label) {
+  return String(label || '').replace(/^(oro|plata)\s+/i, '') || label
+}
+
+// El 18k es la ley de la que va casi todo lo que entra por el mostrador: es
+// la cifra que se busca al abrir esto.
+function leyPrincipal(market) {
+  const gold = market?.gold || []
+  return gold.find(g => g.key === 'au18') || gold[0]
+}
+
+// La pastilla del metal, como en las pestañas de la tabla de la web.
+function Insignia({ metal }) {
+  return <span className={`insignia${metal === 'silver' ? ' plata' : ''}`}>{metal === 'silver' ? 'XAG' : 'XAU'}</span>
+}
+
+// La variación del día, en su pastilla y con su signo.
+function Variacion({ delta }) {
+  if (!Number.isFinite(delta) || delta === 0) return null
+  return (
+    <span className={`delta ${delta > 0 ? 'up' : 'down'}`}>
+      {delta > 0 ? '▲' : '▼'} {cifra(Math.abs(delta))} % hoy
+    </span>
+  )
+}
+
+// «En directo» si la cotización es fresca; si el mercado no responde, se dice.
+function EnDirecto({ market }) {
+  return market?.stale
+    ? <span className="en-directo is-parado">Sin actualizar</span>
+    : <span className="en-directo"><span className="dot live" aria-hidden="true" />En directo</span>
+}
+
+function GrupoTarifa({ titulo, metal, leyes, destacada }) {
+  if (!leyes.length) return null
+  return (
+    <div className="tablon__grupo">
+      <h3 className="tablon__metal"><Insignia metal={metal} />{titulo}</h3>
+      <dl className="tablon__resto">
+        {leyes.map(l => (
+          <div key={l.key} className={l.key === destacada ? 'is-destacada' : undefined}>
+            <dt>{leyCorta(l.label)}</dt>
+            <dd className="num">{porGramo(l.pricePerGram, l.key)}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  )
+}
+
 function PrecioDelDia({ market, compacto = false }) {
   if (!market) {
     return (
@@ -172,50 +248,42 @@ function PrecioDelDia({ market, compacto = false }) {
     )
   }
 
-  const gold = market.gold || []
-  const silver = market.silver || []
-  // El 18k es la ley de la que va casi todo lo que entra por el mostrador: es
-  // la cifra que se busca al abrir esto.
-  const principal = gold.find(g => g.key === 'au18') || gold[0]
-  const resto = [...gold.filter(g => g !== principal), ...silver.filter(l => l.key === 'ag925')]
+  const principal = leyPrincipal(market)
   const delta = Number(market.change?.gold)
-  const filas = compacto ? [principal, ...resto] : resto
 
   return (
     <div className={`tablon${compacto ? ' tablon--lado' : ''}`}>
       {!compacto && (
         <>
           <div className="tablon__cab">
-            <span className="eyebrow">Compramos hoy</span>
-            <span className={`dot${market.stale ? ' stale' : ' live'}`} aria-hidden="true" />
+            <span className="antetitulo">Compramos hoy</span>
+            <EnDirecto market={market} />
           </div>
 
-          <p className="tablon__ley">{principal?.label}</p>
-      <p className="tablon__cifra num">
-        {fmtDec(principal?.pricePerGram)}<span className="tablon__unidad"> € / gramo</span>
-      </p>
-
-          {Number.isFinite(delta) && delta !== 0 && (
-            <p className={`tablon__delta ${delta > 0 ? 'up' : 'down'}`}>
-              {delta > 0 ? '▲' : '▼'} {fmtDec(Math.abs(delta))} % la onza hoy
-            </p>
-          )}
+          <p className="tablon__ley"><Insignia metal="gold" />Oro · {leyCorta(principal?.label)}</p>
+          <p className="tablon__cifra">
+            {cifra(principal?.pricePerGram)}<span className="tablon__unidad">€ / gramo</span>
+          </p>
+          <p className="tablon__delta"><Variacion delta={delta} /></p>
         </>
       )}
 
-      <dl className="tablon__resto">
-        {filas.map(l => (
-          <div key={l.key}>
-            <dt>{l.label}</dt>
-            <dd className="num">{fmtDec(l.pricePerGram, l.key.startsWith('ag') ? 3 : 2)} €</dd>
-          </div>
-        ))}
-      </dl>
+      <div className="tablon__grupos">
+        <GrupoTarifa titulo="Oro" metal="gold" leyes={market.gold || []} destacada={principal?.key} />
+        <GrupoTarifa titulo="Plata" metal="silver" leyes={market.silver || []} />
+      </div>
 
       <p className="tablon__pie">
-        Euros por gramo, ya con nuestras condiciones aplicadas. Al pedir un cierre te
-        reservamos el precio mientras lo confirmamos.
+        Euros por gramo, ya con nuestras condiciones aplicadas
+        {market.fetchedAt ? `. Cotización de las ${fecha(market.fetchedAt, 'hora')}` : ''}
+        {market.stale ? ', pendiente de actualizar.' : '.'}
       </p>
+      {market.formulasRespaldo && (
+        <p className="tablon__pie tablon__respaldo" role="status">
+          Ahora mismo calculamos con nuestra tarifa de respaldo. Puedes pedir el cierre igualmente:
+          lo revisaremos al confirmarlo.
+        </p>
+      )}
     </div>
   )
 }
@@ -234,42 +302,50 @@ function Puerta({ children }) {
 
 // ─── La banda ────────────────────────────────────────────────────────────────
 //
-// Lo primero al entrar, de lado a lado de la pantalla: quién eres, a qué has
-// venido y a cuánto está el 18k, que es la ley de la que va casi todo. El
-// turquesa a fondo y la cifra en ámbar: los dos extremos del círculo de color,
-// que es lo que hace que se vea desde el otro lado del mostrador.
+// Lo primero al entrar, de lado a lado de la pantalla: quién eres, si se puede
+// cerrar ahora, el botón para hacerlo y a cuánto está el 18k, que es la ley de
+// la que va casi todo. Es la portada de la web en pequeño: el petróleo con su
+// cuadrícula, el titular con su cursiva y la tarjeta de la cotización.
 
-function Banda({ cliente, market }) {
-  const gold = market?.gold || []
-  const principal = gold.find(g => g.key === 'au18') || gold[0]
+function Banda({ cliente, market, horario, onNuevo }) {
+  const principal = leyPrincipal(market)
   const delta = Number(market?.change?.gold)
 
   return (
     <header className="banda">
       <div className="banda__interior">
         <div className="banda__quien">
-          <span className="banda__tienda">{cliente.empresa.razonSocial}</span>
-          <h1>Cerrar con nosotros</h1>
-          <p>
-            Reparte los gramos por quilataje y te reservamos el precio mientras lo
-            confirmamos. Si prefieres llamar, seguimos al teléfono de siempre.
+          <span className="antetitulo sobre-banda">{cliente.empresa.nombreComercial || cliente.empresa.razonSocial}</span>
+          <h1 className="titulo">Cerrar <em>con nosotros</em></h1>
+
+          <p className={`banda__horario${horario.abierto ? ' is-abierto' : ''}${horario.aviso ? ' is-aviso' : ''}`}>
+            <span className="banda__luz" aria-hidden="true" />
+            {horario.conocido ? horario.texto : 'Comprobando el horario…'}
+            {horario.conocido && <span className="banda__zona">· hora de Canarias</span>}
+            {horario.forzado && <span className="banda__forzado">horario forzado en desarrollo</span>}
           </p>
+
+          <div className="banda__acciones">
+            <button type="button" className="btn banda__nuevo" onClick={onNuevo} disabled={!horario.abierto}>
+              Nuevo cierre <span className="flecha" aria-hidden="true">→</span>
+            </button>
+            <span className="banda__tel">
+              ¿Prefieres llamar? <a href={`tel:+34${TELEFONO.tel}`}>{TELEFONO.label}</a>
+            </span>
+          </div>
         </div>
 
         <div className="banda__precio">
-          <span className="banda__etiqueta">
-            {principal?.label || 'Oro 18k'} ahora
-            <span className={`dot${market?.stale ? ' stale' : ' live'}`} aria-hidden="true" />
-          </span>
-          <p className="banda__cifra num">
-            {principal ? fmtDec(principal.pricePerGram) : '—'}
-            <span className="banda__unidad">€ / gr</span>
+          <div className="banda__precio-cab">
+            <span>Cotización en vivo</span>
+            {market && <EnDirecto market={market} />}
+          </div>
+          <p className="banda__ley"><Insignia metal="gold" />Oro · {leyCorta(principal?.label || 'Oro 18k')}</p>
+          <p className="banda__cifra">
+            {cifra(principal?.pricePerGram)}
+            <span className="banda__unidad">€ / gramo</span>
           </p>
-          {Number.isFinite(delta) && delta !== 0 && (
-            <p className={`banda__delta ${delta > 0 ? 'sube' : 'baja'}`}>
-              {delta > 0 ? '▲' : '▼'} {fmtDec(Math.abs(delta))} % la onza hoy
-            </p>
-          )}
+          <Variacion delta={delta} />
         </div>
       </div>
     </header>
@@ -303,11 +379,8 @@ function Entrar({ onEntrar, onCrear, onOlvide }) {
   return (
     <Puerta>
       <form className="login__card" onSubmit={enviar} autoComplete="on">
-        <div className="login__mark">
-          <span className="login__wordmark">Acceso de clientes</span>
-          <span className="login__rule" aria-hidden="true" />
-        </div>
-        <h1>Entrar</h1>
+        <span className="antetitulo">Acceso de clientes</span>
+        <h1 className="titulo">Entra en <em>tu portal</em></h1>
         <p className="login__sub">Con el correo con el que te registraste.</p>
 
         <div className="field">
@@ -335,12 +408,15 @@ function Entrar({ onEntrar, onCrear, onOlvide }) {
           </button>
         </div>
 
-        <p className="login__foot">
-          <button type="button" className="linky" onClick={onOlvide}>He olvidado la contraseña</button>
-          <br />
-          ¿Todavía no tienes cuenta?{' '}
-          <button type="button" className="linky" onClick={onCrear}>Registra tu tienda</button>
-        </p>
+        <div className="login__foot">
+          <span>
+            <button type="button" className="linky" onClick={onOlvide}>He olvidado la contraseña</button>
+          </span>
+          <span>
+            ¿Todavía no tienes cuenta?{' '}
+            <button type="button" className="linky" onClick={onCrear}>Registra tu tienda</button>
+          </span>
+        </div>
       </form>
     </Puerta>
   )
@@ -374,18 +450,14 @@ function Olvide({ onVolver, onTengoCodigo }) {
     return (
       <Puerta>
         <div className="login__card">
-          <div className="login__mark">
-            <span className="login__wordmark">Volver a entrar</span>
-            <span className="login__rule" aria-hidden="true" />
-          </div>
-          <h1>Mira tu correo</h1>
+          <span className="antetitulo">Volver a entrar</span>
+          <h1 className="titulo">Mira <em>tu correo</em></h1>
           <p className="login__sub">
             Si ese correo está registrado, te llega un enlace para elegir contraseña nueva.
             Caduca en una hora y solo sirve una vez.
           </p>
           <p className="note">
-            ¿No te llega? Llámanos al <a className="linky" href="tel:+34922000000">922 00 00 00</a> y
-            te damos un código por teléfono.
+            ¿No te llega? Llámanos al <Telefono /> y te damos un código por teléfono.
           </p>
           <div className="login__actions">
             <button className="btn block" onClick={onTengoCodigo}>Tengo un código</button>
@@ -401,11 +473,8 @@ function Olvide({ onVolver, onTengoCodigo }) {
   return (
     <Puerta>
       <form className="login__card" onSubmit={enviar}>
-        <div className="login__mark">
-          <span className="login__wordmark">Volver a entrar</span>
-          <span className="login__rule" aria-hidden="true" />
-        </div>
-        <h1>¿Contraseña olvidada?</h1>
+        <span className="antetitulo">Volver a entrar</span>
+        <h1 className="titulo">¿Contraseña <em>olvidada?</em></h1>
         <p className="login__sub">Dinos con qué correo entras y te mandamos un enlace.</p>
 
         <div className="field">
@@ -425,11 +494,10 @@ function Olvide({ onVolver, onTengoCodigo }) {
           </button>
         </div>
 
-        <p className="login__foot">
-          <button type="button" className="linky" onClick={onTengoCodigo}>Ya tengo un código</button>
-          <br />
-          <button type="button" className="linky" onClick={onVolver}>Volver al acceso</button>
-        </p>
+        <div className="login__foot">
+          <span><button type="button" className="linky" onClick={onTengoCodigo}>Ya tengo un código</button></span>
+          <span><button type="button" className="linky" onClick={onVolver}>Volver al acceso</button></span>
+        </div>
       </form>
     </Puerta>
   )
@@ -462,11 +530,8 @@ function NuevaClave({ codigo, onEntrar, onVolver }) {
   return (
     <Puerta>
       <form className="login__card" onSubmit={enviar}>
-        <div className="login__mark">
-          <span className="login__wordmark">Volver a entrar</span>
-          <span className="login__rule" aria-hidden="true" />
-        </div>
-        <h1>Contraseña nueva</h1>
+        <span className="antetitulo">Volver a entrar</span>
+        <h1 className="titulo">Contraseña <em>nueva</em></h1>
         <p className="login__sub">
           En cuanto la cambies se cierran las sesiones que hubiera abiertas.
         </p>
@@ -517,12 +582,77 @@ function NuevaClave({ codigo, onEntrar, onVolver }) {
 }
 
 // ─── Alta ────────────────────────────────────────────────────────────────────
+//
+// Los datos de la empresa, quién firma por ella, quién está detrás (titular
+// real) y si hay algún cargo público: lo que pide la prevención del blanqueo a
+// quien compra metales preciosos. La lista definitiva la valida la asesoría;
+// el servidor comprueba cada campo, esto solo ayuda a rellenarlo.
+
+// Las mismas claves que valida el servidor (validate-cliente.js).
+const CARGOS = [
+  { valor: 'administrador-unico', texto: 'Administrador único' },
+  { valor: 'administrador-solidario', texto: 'Administrador solidario' },
+  { valor: 'administrador-mancomunado', texto: 'Administrador mancomunado' },
+  { valor: 'consejero-delegado', texto: 'Consejero delegado' },
+  { valor: 'apoderado', texto: 'Apoderado' },
+]
+
+const MAX_TITULARES = 4
+const PERSONA_VACIA = { nombre: '', dni: '', porcentaje: '' }
 
 const VACIO = {
   razonSocial: '', cif: '', nombreComercial: '', direccion: '', poblacion: '', provincia: '', cp: '', iae: '',
-  persona: '', telefono: '', telefonoTienda: '', email: '',
-  titularNombre: '', dni: '', iban: '',
-  password: '', password2: '', condiciones: false,
+  direccionTienda: '', registro: '',
+  persona: '', telefono: '', telefonoTienda: '', email: '', emailCierres: '',
+  titularNombre: '', dni: '', cargo: '', iban: '',
+  ningunTitular: false, titulares: [{ ...PERSONA_VACIA }],
+  prp: null, prpCargo: '',
+  password: '', password2: '', condiciones: false, privacidad: false,
+}
+
+function TitularesReales({ f, setF }) {
+  const cambiar = (i, campo, valor) => setF(x => ({
+    ...x,
+    titulares: x.titulares.map((p, j) => (j === i ? { ...p, [campo]: valor } : p)),
+  }))
+  const quitar = (i) => setF(x => ({ ...x, titulares: x.titulares.filter((_, j) => j !== i) }))
+  const anadir = () => setF(x => ({ ...x, titulares: [...x.titulares, { ...PERSONA_VACIA }] }))
+
+  return (
+    <>
+      <label className="acepto acepto--primero">
+        <input
+          type="checkbox"
+          checked={f.ningunTitular}
+          onChange={(e) => setF(x => ({ ...x, ningunTitular: e.target.checked }))}
+        />
+        <span>Ninguna persona tiene más del 25 % de la empresa.</span>
+      </label>
+
+      {!f.ningunTitular && (
+        <div className="titulares">
+          {f.titulares.map((p, i) => (
+            <fieldset className="titular" key={i}>
+              <legend className="titular__leyenda">
+                Persona {i + 1}
+                {f.titulares.length > 1 && (
+                  <button type="button" className="linky danger" onClick={() => quitar(i)}>Quitar</button>
+                )}
+              </legend>
+              <div className="rejilla rejilla--tres">
+                <Campo id={`tr-nombre-${i}`} etiqueta="Nombre y apellidos" valor={p.nombre} onChange={(v) => cambiar(i, 'nombre', v)} required maxLength={80} />
+                <Campo id={`tr-dni-${i}`} etiqueta="DNI o NIE" valor={p.dni} onChange={(v) => cambiar(i, 'dni', v)} required maxLength={12} spellCheck="false" />
+                <Campo id={`tr-pct-${i}`} etiqueta="Participación (%)" valor={p.porcentaje} onChange={(v) => cambiar(i, 'porcentaje', v)} required inputMode="decimal" maxLength={6} placeholder="Más de 25" />
+              </div>
+            </fieldset>
+          ))}
+          {f.titulares.length < MAX_TITULARES && (
+            <button type="button" className="btn ghost titulares__mas" onClick={anadir}>+ Añadir otra persona</button>
+          )}
+        </div>
+      )}
+    </>
+  )
 }
 
 function Alta({ onAlta, onVolver }) {
@@ -543,15 +673,19 @@ function Alta({ onAlta, onVolver }) {
         empresa: {
           razonSocial: f.razonSocial, cif: f.cif, nombreComercial: f.nombreComercial,
           direccion: f.direccion, poblacion: f.poblacion, provincia: f.provincia, cp: f.cp, iae: f.iae,
+          direccionTienda: f.direccionTienda, registro: f.registro,
         },
         contacto: {
           persona: f.persona, telefono: f.telefono,
-          telefonoTienda: f.telefonoTienda, email: f.email,
+          telefonoTienda: f.telefonoTienda, email: f.email, emailCierres: f.emailCierres,
         },
-        titular: { nombre: f.titularNombre, dni: f.dni },
+        titular: { nombre: f.titularNombre, dni: f.dni, cargo: f.cargo },
+        titularReal: f.ningunTitular ? { ninguno: true } : { personas: f.titulares },
+        prp: f.prp === null ? {} : { es: f.prp, cargo: f.prpCargo },
         cobro: { iban: f.iban },
         password: f.password,
         condiciones: f.condiciones,
+        privacidad: f.privacidad,
       })
       onAlta(data)
     } catch (err) {
@@ -567,7 +701,8 @@ function Alta({ onAlta, onVolver }) {
   return (
     <div className="pancho">
       <div className="pcabecera">
-        <h1>Registra tu tienda</h1>
+        <span className="antetitulo">Alta de clientes</span>
+        <h1 className="titulo">Registra <em>tu tienda</em></h1>
         <p>
           Rellena los datos, sube la documentación y nosotros revisamos la solicitud. Es el
           paso previo para poder comprarte oro, plata y brillantes.
@@ -578,7 +713,7 @@ function Alta({ onAlta, onVolver }) {
         <div className="alert error" role="alert">
           <strong>{estado.error}</strong>
           {estado.detalles.length > 0 && (
-            <ul>{estado.detalles.slice(0, 8).map((d, i) => <li key={i}>{d}</li>)}</ul>
+            <ul>{estado.detalles.slice(0, 10).map((d, i) => <li key={i}>{d}</li>)}</ul>
           )}
         </div>
       )}
@@ -589,12 +724,14 @@ function Alta({ onAlta, onVolver }) {
           <div className="rejilla">
             <Campo id="razonSocial" etiqueta="Razón social" valor={f.razonSocial} onChange={set('razonSocial')} ancho="ancho" required maxLength={120} />
             <Campo id="cif" etiqueta="CIF" valor={f.cif} onChange={set('cif')} required maxLength={12} placeholder="B12345678" spellCheck="false" />
-            <Campo id="nombreComercial" etiqueta="Nombre comercial" ayuda="Si es distinto de la razón social" valor={f.nombreComercial} onChange={set('nombreComercial')} maxLength={80} />
+            <Campo id="nombreComercial" etiqueta="Nombre comercial (opcional)" ayuda="Si es distinto de la razón social" valor={f.nombreComercial} onChange={set('nombreComercial')} maxLength={80} />
             <Campo id="direccion" etiqueta="Dirección fiscal" valor={f.direccion} onChange={set('direccion')} ancho="ancho" required maxLength={160} />
             <Campo id="poblacion" etiqueta="Población" valor={f.poblacion} onChange={set('poblacion')} required maxLength={80} />
             <Campo id="provincia" etiqueta="Provincia" valor={f.provincia} onChange={set('provincia')} required maxLength={60} />
             <Campo id="cp" etiqueta="Código postal" valor={f.cp} onChange={set('cp')} required inputMode="numeric" maxLength={5} />
-            <Campo id="iae" etiqueta="Epígrafe de IAE" ayuda="Opcional" valor={f.iae} onChange={set('iae')} maxLength={20} />
+            <Campo id="iae" etiqueta="Epígrafe de IAE (opcional)" valor={f.iae} onChange={set('iae')} maxLength={20} />
+            <Campo id="direccionTienda" etiqueta="Dirección de la tienda (opcional)" ayuda="Solo si la tienda no está en la dirección fiscal" valor={f.direccionTienda} onChange={set('direccionTienda')} ancho="ancho" maxLength={160} />
+            <Campo id="registro" etiqueta="Nº de registro de la actividad (opcional)" ayuda="El de compraventa de metales preciosos, si lo tienes" valor={f.registro} onChange={set('registro')} maxLength={40} />
           </div>
         </section>
 
@@ -604,17 +741,60 @@ function Alta({ onAlta, onVolver }) {
             <Campo id="persona" etiqueta="Persona de contacto" valor={f.persona} onChange={set('persona')} required maxLength={80} autoComplete="name" />
             <Campo id="email" etiqueta="Correo" ayuda="Con este correo entrarás al portal" valor={f.email} onChange={set('email')} required type="email" maxLength={120} autoComplete="email" />
             <Campo id="telefono" etiqueta="Teléfono" valor={f.telefono} onChange={set('telefono')} required type="tel" maxLength={20} autoComplete="tel" />
-            <Campo id="telefonoTienda" etiqueta="Teléfono de la tienda" ayuda="Opcional" valor={f.telefonoTienda} onChange={set('telefonoTienda')} type="tel" maxLength={20} />
+            <Campo id="telefonoTienda" etiqueta="Teléfono de la tienda (opcional)" valor={f.telefonoTienda} onChange={set('telefonoTienda')} type="tel" maxLength={20} />
+            <Campo id="emailCierres" etiqueta="Correo para los cierres (opcional)" ayuda="Si quieres los resúmenes de cierre en otro correo" valor={f.emailCierres} onChange={set('emailCierres')} ancho="ancho" type="email" maxLength={120} />
           </div>
         </section>
 
         <section className="panel">
-          <h2 className="panel__title">Titularidad y cobro</h2>
+          <h2 className="panel__title">Quién firma y dónde cobras</h2>
           <div className="rejilla">
             <Campo id="titularNombre" etiqueta="Administrador o apoderado" valor={f.titularNombre} onChange={set('titularNombre')} required maxLength={80} />
-            <Campo id="dni" etiqueta="DNI" valor={f.dni} onChange={set('dni')} required maxLength={12} spellCheck="false" />
+            <Campo id="dni" etiqueta="DNI o NIE" valor={f.dni} onChange={set('dni')} required maxLength={12} spellCheck="false" />
+            <div className="campo">
+              <label className="label" htmlFor="cargo">Cargo</label>
+              <select id="cargo" className="select" value={f.cargo} onChange={(e) => set('cargo')(e.target.value)} required>
+                <option value="" disabled>Elige el cargo…</option>
+                {CARGOS.map(c => <option key={c.valor} value={c.valor}>{c.texto}</option>)}
+              </select>
+            </div>
             <Campo id="iban" etiqueta="IBAN" ayuda="Donde se harán los pagos. No se cobra nada desde aquí." valor={f.iban} onChange={set('iban')} ancho="ancho" required maxLength={40} placeholder="ES00 0000 0000 0000 0000 0000" spellCheck="false" />
           </div>
+        </section>
+
+        <section className="panel">
+          <h2 className="panel__title">Titular real y cargos públicos</h2>
+          <p className="note tight">
+            Quien compra metales preciosos tiene que saber quién está detrás de la empresa: las
+            personas que tienen, directa o indirectamente, más del 25 %. Es la normativa de
+            prevención del blanqueo; nosotros solo la aplicamos.
+          </p>
+
+          <TitularesReales f={f} setF={setF} />
+
+          <fieldset className="si-no">
+            <legend className="label">
+              ¿Alguna de estas personas, o el administrador, tiene o ha tenido en los dos últimos
+              años un cargo público relevante, o es familiar directo de quien lo tiene?
+            </legend>
+            <div className="si-no__opciones">
+              {[{ valor: false, texto: 'No' }, { valor: true, texto: 'Sí' }].map(o => (
+                <label key={o.texto} className={`si-no__op${f.prp === o.valor ? ' on' : ''}`}>
+                  <input
+                    type="radio"
+                    name="prp"
+                    checked={f.prp === o.valor}
+                    onChange={() => set('prp')(o.valor)}
+                    required
+                  />
+                  {o.texto}
+                </label>
+              ))}
+            </div>
+            {f.prp === true && (
+              <Campo id="prpCargo" etiqueta="Qué cargo y quién lo tiene" valor={f.prpCargo} onChange={set('prpCargo')} required maxLength={120} />
+            )}
+          </fieldset>
         </section>
 
         <section className="panel">
@@ -627,8 +807,15 @@ function Alta({ onAlta, onVolver }) {
           <label className="acepto">
             <input type="checkbox" checked={f.condiciones} onChange={(e) => setF(x => ({ ...x, condiciones: e.target.checked }))} required />
             <span>
-              He leído y acepto las <a href="/aviso-legal" target="_blank" rel="noreferrer">condiciones</a> y
-              la <a href="/politica-privacidad" target="_blank" rel="noreferrer">política de privacidad</a>.
+              He leído y acepto las <a href="/aviso-legal" target="_blank" rel="noreferrer">condiciones</a> de
+              compraventa.
+            </span>
+          </label>
+          <label className="acepto acepto--junto">
+            <input type="checkbox" checked={f.privacidad} onChange={(e) => setF(x => ({ ...x, privacidad: e.target.checked }))} required />
+            <span>
+              He leído la <a href="/politica-privacidad" target="_blank" rel="noreferrer">política de privacidad</a> y
+              acepto que tratéis estos datos para darme de alta y trabajar conmigo.
             </span>
           </label>
         </section>
@@ -636,7 +823,7 @@ function Alta({ onAlta, onVolver }) {
         <div className="pacciones">
           <button type="button" className="btn ghost" onClick={onVolver}>Ya tengo cuenta</button>
           <button className="btn primary" type="submit" disabled={estado.enviando}>
-            {estado.enviando ? 'Creando…' : 'Crear la solicitud'}
+            {estado.enviando ? 'Creando…' : <>Crear la solicitud <span className="flecha" aria-hidden="true">→</span></>}
           </button>
         </div>
         <p className="note">
@@ -822,10 +1009,13 @@ function Documentos({ cliente, almacen, editable, onCliente, onError }) {
 
 // ─── Expediente ──────────────────────────────────────────────────────────────
 
-function Expediente({ cliente, almacen, onCliente, onSalir }) {
+function Expediente({ cliente, almacen, vista, onCliente }) {
   const market = usePrecios()
+  const horario = useHorario()
   const [error, setError] = useState(null)
   const [enviando, setEnviando] = useState(false)
+  const [ventana, setVentana] = useState(false)
+  const [nuevo, setNuevo] = useState({ ref: null, version: 0 })
 
   const sinEnviar = cliente.estado === 'pendiente' && !cliente.enviadoEn
   const clave = sinEnviar ? 'borrador' : cliente.estado
@@ -846,47 +1036,74 @@ function Expediente({ cliente, almacen, onCliente, onSalir }) {
     }
   }
 
-  // Cuenta aprobada: lo que se viene a hacer aquí es cerrar. Los datos y la
-  // documentación pasan a un segundo plano, plegados.
+  // Cuenta aprobada: lo que se viene a hacer aquí es cerrar. Los datos de la
+  // tienda y su documentación tienen su propio sitio, «Tu cuenta», en la barra.
+  if (cliente.estado === 'aprobado' && vista === 'cuenta') {
+    return (
+      <div className="pancho">
+        <div className="pcabecera">
+          <span className="antetitulo">{cliente.empresa.nombreComercial || cliente.empresa.razonSocial}</span>
+          <h1 className="titulo">Tu <em>cuenta</em></h1>
+          <p>
+            Los datos con los que trabajamos contigo y la documentación que nos mandaste. Si algo ha
+            cambiado —el IBAN, el administrador, el teléfono—, llámanos al <Telefono /> y lo actualizamos.
+          </p>
+        </div>
+
+        {error && <div className="alert error" role="alert">{error}</div>}
+
+        <Datos cliente={cliente} deCuenta />
+        <Documentos
+          cliente={cliente}
+          almacen={almacen}
+          editable={false}
+          onCliente={onCliente}
+          onError={setError}
+        />
+      </div>
+    )
+  }
+
   if (cliente.estado === 'aprobado') {
     return (
       <>
-        <Banda cliente={cliente} market={market} />
+        <Banda cliente={cliente} market={market} horario={horario} onNuevo={() => setVentana(true)} />
 
         <div className="ptrabajo">
           <div className="ptrabajo__principal">
             {error && <div className="alert error" role="alert">{error}</div>}
-            <Cierres onError={setError} />
+            <Cierres
+              version={nuevo.version}
+              nuevo={nuevo.ref}
+              puedeCerrar={horario.abierto}
+              onNuevo={() => setVentana(true)}
+              onError={setError}
+            />
           </div>
 
-          {/* La tarifa se consulta mientras se monta el lote, así que va al lado
-              y no debajo: en una pantalla de escritorio sobra sitio. */}
+          {/* La tarifa se consulta a menudo, así que va al lado y no debajo:
+              en una pantalla de escritorio sobra sitio. */}
           <aside className="ptrabajo__lado">
-            <section className="panel panel--tarifa">
-              <div className="panel__head">
-                <h2 className="panel__title">Tarifa de hoy</h2>
-                <span className={`dot${market?.stale ? ' stale' : ' live'}`} aria-hidden="true" />
+            <section className="panel panel--tarifa" aria-labelledby="tarifa-titulo">
+              {/* En una columna de 360 px el antetítulo y la pastilla solo caben
+                  juntos si son cortos; el titular va debajo, a todo lo ancho. */}
+              <div className="tarifa__cab">
+                <div className="tarifa__linea">
+                  <span className="antetitulo">Cotización</span>
+                  {market && <EnDirecto market={market} />}
+                </div>
+                <h2 className="titulo" id="tarifa-titulo">Tarifa <em>de hoy</em></h2>
               </div>
               <PrecioDelDia market={market} compacto />
             </section>
-
-            <details className="mas">
-              <summary>Tus datos y tu documentación</summary>
-              <Datos cliente={cliente} />
-              <Documentos
-                cliente={cliente}
-                almacen={almacen}
-                editable={false}
-                onCliente={onCliente}
-                onError={setError}
-              />
-            </details>
-
-            <div className="pacciones fin">
-              <button className="btn ghost" onClick={onSalir}>Cerrar sesión</button>
-            </div>
           </aside>
         </div>
+
+        <NuevoCierre
+          abierto={ventana}
+          onCerrar={() => setVentana(false)}
+          onEnviado={(cierre) => setNuevo(n => ({ ref: cierre.ref, version: n.version + 1 }))}
+        />
       </>
     )
   }
@@ -894,8 +1111,8 @@ function Expediente({ cliente, almacen, onCliente, onSalir }) {
   return (
     <div className="pancho">
       <div className="pcabecera">
-        <span className="pcabecera__quien">{cliente.empresa.razonSocial}</span>
-        <h1>Tu solicitud</h1>
+        <span className="antetitulo">{cliente.empresa.razonSocial}</span>
+        <h1 className="titulo">Tu <em>solicitud</em></h1>
       </div>
 
       <section className={`estado is-${estado.tono}`}>
@@ -906,7 +1123,7 @@ function Expediente({ cliente, almacen, onCliente, onSalir }) {
         <p>{estado.texto}</p>
         {cliente.nota && <p className="estado__nota">{cliente.nota}</p>}
         {cliente.enviadoEn && cliente.estado === 'pendiente' && (
-          <p className="estado__pie">Enviada el {fmtFecha(cliente.enviadoEn)}</p>
+          <p className="estado__pie">Enviada el {fecha(cliente.enviadoEn, 'larga')}</p>
         )}
       </section>
 
@@ -929,31 +1146,63 @@ function Expediente({ cliente, almacen, onCliente, onSalir }) {
       )}
 
       <Datos cliente={cliente} />
-
-      <div className="pacciones fin">
-        <button className="btn ghost" onClick={onSalir}>Cerrar sesión</button>
-      </div>
     </div>
   )
 }
 
-function Datos({ cliente }) {
+// Los mismos datos sirven para dos momentos: la solicitud que se está
+// revisando y la ficha de una tienda que ya trabaja con la casa.
+function Datos({ cliente, deCuenta = false }) {
   return (
     <section className="panel">
-      <h2 className="panel__title">Datos de la solicitud</h2>
+      <h2 className="panel__title">{deCuenta ? 'Datos de la tienda' : 'Datos de la solicitud'}</h2>
       <dl className="datos">
         <div><dt>Razón social</dt><dd>{cliente.empresa.razonSocial}</dd></div>
-        <div><dt>CIF</dt><dd>{cliente.empresa.cif}</dd></div>
+        <div><dt>CIF</dt><dd className="ref">{cliente.empresa.cif}</dd></div>
         <div><dt>Dirección</dt><dd>{cliente.empresa.direccion}, {cliente.empresa.cp} {cliente.empresa.poblacion} ({cliente.empresa.provincia})</dd></div>
+        {cliente.empresa.direccionTienda && <div><dt>Tienda</dt><dd>{cliente.empresa.direccionTienda}</dd></div>}
+        {cliente.empresa.registro && <div><dt>Nº de registro</dt><dd className="ref">{cliente.empresa.registro}</dd></div>}
         <div><dt>Contacto</dt><dd>{cliente.contacto.persona} · {cliente.contacto.telefono}</dd></div>
         <div><dt>Correo</dt><dd>{cliente.contacto.email}</dd></div>
-        <div><dt>Administrador</dt><dd>{cliente.titular.nombre} · {cliente.titular.dni}</dd></div>
-        <div><dt>IBAN</dt><dd>{cliente.cobro.iban}</dd></div>
-        <div><dt>Solicitud creada</dt><dd>{fmtFecha(cliente.creadoEn)}</dd></div>
+        {cliente.contacto.emailCierres && <div><dt>Correo de cierres</dt><dd>{cliente.contacto.emailCierres}</dd></div>}
+        <div>
+          <dt>Firma</dt>
+          <dd>
+            {cliente.titular.nombre} · <span className="ref">{cliente.titular.dni}</span>
+            {cliente.titular.cargo && <> · {CARGOS.find(c => c.valor === cliente.titular.cargo)?.texto}</>}
+          </dd>
+        </div>
+        <div>
+          <dt>Titular real</dt>
+          <dd>
+            {!cliente.titularReal
+              ? <span className="muted">Sin indicar todavía: te lo pediremos</span>
+              : cliente.titularReal.ninguno
+                ? 'Ninguna persona supera el 25 %'
+                : cliente.titularReal.personas.map((p, i) => (
+                  <span className="dato-linea" key={i}>
+                    {p.nombre} · <span className="ref">{p.dni}</span> · {String(p.porcentaje).replace('.', ',')} %
+                  </span>
+                ))}
+          </dd>
+        </div>
+        <div>
+          <dt>Cargo público</dt>
+          <dd>
+            {!cliente.prp
+              ? <span className="muted">Sin indicar todavía</span>
+              : cliente.prp.es ? `Sí · ${cliente.prp.cargo}` : 'No'}
+          </dd>
+        </div>
+        <div><dt>IBAN</dt><dd className="ref">{iban(cliente.cobro.iban)}</dd></div>
+        <div><dt>{deCuenta ? 'Cliente desde' : 'Solicitud creada'}</dt><dd>{fecha(cliente.creadoEn, 'larga')}</dd></div>
       </dl>
-      <p className="note">
-        ¿Hay algo mal? Llámanos y lo corregimos: <a href="tel:+34922000000">922 00 00 00</a>.
-      </p>
+      {/* En «Tu cuenta» el teléfono ya va en la entradilla. */}
+      {!deCuenta && (
+        <p className="note">
+          ¿Hay algo mal? Llámanos y lo corregimos: <Telefono />.
+        </p>
+      )}
     </section>
   )
 }
@@ -974,6 +1223,11 @@ function codigoDeLaUrl() {
   } catch {
     return null
   }
+}
+
+function vistaDeLaUrl() {
+  const id = String(window.location.hash || '').replace(/^#\/?/, '')
+  return VISTAS.some(v => v.id === id) ? id : 'cierres'
 }
 
 export default function PortalApp() {
@@ -1003,6 +1257,20 @@ export default function PortalApp() {
 
   const actualizar = (siguiente) => setCliente(siguiente)
 
+  // La sección va en la dirección (#/cierres, #/cuenta): recargar la página o
+  // volver atrás con el navegador deja a cada uno donde estaba.
+  const [vista, setVista] = useState(vistaDeLaUrl)
+  useEffect(() => {
+    const alCambiar = () => setVista(vistaDeLaUrl())
+    window.addEventListener('hashchange', alCambiar)
+    return () => window.removeEventListener('hashchange', alCambiar)
+  }, [])
+  const irA = (id) => {
+    if (id === vista) return
+    window.location.hash = `#/${id}`
+    window.scrollTo({ top: 0 })
+  }
+
   useEffect(() => {
     // Si la sesión caduca mientras se trabaja, se vuelve al acceso sin dramas.
     const alFallar = (e) => {
@@ -1024,29 +1292,33 @@ export default function PortalApp() {
     )
   }
 
+  // Con la cuenta aprobada, la tarifa es la de cerrar: trae el horario y las
+  // leyes que solo se compran desde el portal.
   return (
-    <div className="portal">
-      <Cabecera cliente={cliente} onSalir={salir} />
-      <main className="pmain">
-        {cliente ? (
-          <Expediente cliente={cliente} almacen={almacen} onCliente={actualizar} onSalir={salir} />
-        ) : pantalla === 'alta' ? (
-          <Alta onAlta={entrar} onVolver={() => setPantalla('entrar')} />
-        ) : pantalla === 'olvide' ? (
-          <Olvide onVolver={() => setPantalla('entrar')} onTengoCodigo={() => setPantalla('clave')} />
-        ) : pantalla === 'clave' ? (
-          <NuevaClave codigo={codigo} onEntrar={entrar} onVolver={() => setPantalla('entrar')} />
-        ) : (
-          <Entrar
-            onEntrar={entrar}
-            onCrear={() => setPantalla('alta')}
-            onOlvide={() => setPantalla('olvide')}
-          />
-        )}
-      </main>
-      <footer className="pfoot">
-        Te Quiero Metales · Compra de oro, plata y brillantes al por mayor en Canarias
-      </footer>
-    </div>
+    <TarifaProvider paraCerrar={cliente?.estado === 'aprobado'}>
+      <div className="portal">
+        <Cabecera cliente={cliente} vista={vista} onVista={irA} onSalir={salir} />
+        <main className="pmain">
+          {cliente ? (
+            <Expediente cliente={cliente} almacen={almacen} vista={vista} onCliente={actualizar} />
+          ) : pantalla === 'alta' ? (
+            <Alta onAlta={entrar} onVolver={() => setPantalla('entrar')} />
+          ) : pantalla === 'olvide' ? (
+            <Olvide onVolver={() => setPantalla('entrar')} onTengoCodigo={() => setPantalla('clave')} />
+          ) : pantalla === 'clave' ? (
+            <NuevaClave codigo={codigo} onEntrar={entrar} onVolver={() => setPantalla('entrar')} />
+          ) : (
+            <Entrar
+              onEntrar={entrar}
+              onCrear={() => setPantalla('alta')}
+              onOlvide={() => setPantalla('olvide')}
+            />
+          )}
+        </main>
+        <footer className="pfoot">
+          Te Quiero Metales · Compra de oro, plata y brillantes al por mayor en Canarias
+        </footer>
+      </div>
+    </TarifaProvider>
   )
 }
