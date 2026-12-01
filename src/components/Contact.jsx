@@ -6,6 +6,7 @@ import {
   OPEN_CONTACT_FORM_EVENT,
   PHONES,
 } from '../contactInfo'
+import { VISTA_PREVIA } from '../vistaPrevia'
 
 const IconPin = () => (
   <svg width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.5" viewBox="0 0 24 24">
@@ -29,10 +30,38 @@ const IconClock = () => (
   </svg>
 )
 
+// Lo que se manda: el formulario va al servidor, que lo guarda (lo ve TQM en
+// el panel) y lo envía por correo al buzón elegido, con «responder a» quien lo
+// escribe. Antes solo se pintaba «enviado» y el mensaje no iba a ningún sitio.
+const VACIO = { nombre: '', empresa: '', telefono: '', email: '', mensaje: '', privacidad: false, web: '' }
+
+async function enviarMensaje(datos) {
+  let res
+  try {
+    res = await fetch('/api/portal/cuenta', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ accion: 'contacto', ...datos }),
+    })
+  } catch {
+    return { ok: false, error: null }
+  }
+  const data = await res.json().catch(() => ({}))
+  if (res.ok) return { ok: true }
+  const detalle = Array.isArray(data.details) && data.details.length ? `: ${data.details.join(' · ')}` : ''
+  return { ok: false, error: `${data.error || 'No se ha podido enviar'}${detalle}` }
+}
+
 export default function Contact() {
   const [sent, setSent] = useState(false)
   const [destino, setDestino] = useState(EMAIL_GENERAL)
+  const [datos, setDatos] = useState(VACIO)
+  const [estado, setEstado] = useState({ enviando: false, error: null })
   const primerCampo = useRef(null)
+  const campo = (nombre) => (e) => {
+    const valor = e.target.type === 'checkbox' ? e.target.checked : e.target.value
+    setDatos(d => ({ ...d, [nombre]: valor }))
+  }
 
   // Otra sección puede abrir el formulario apuntando a un correo concreto
   // (por ejemplo, la tarjeta de herramientas).
@@ -40,6 +69,7 @@ export default function Contact() {
     const handler = e => {
       setDestino(e.detail?.destino || EMAIL_GENERAL)
       setSent(false)
+      setEstado({ enviando: false, error: null })
       // En el fotograma siguiente, cuando el formulario ya está pintado.
       requestAnimationFrame(() => primerCampo.current?.focus({ preventScroll: true }))
     }
@@ -47,9 +77,28 @@ export default function Contact() {
     return () => window.removeEventListener(OPEN_CONTACT_FORM_EVENT, handler)
   }, [])
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault()
-    setSent(true)
+    if (estado.enviando) return
+    // Desde la vista previa del panel no se manda nada de verdad.
+    if (VISTA_PREVIA) {
+      setEstado({ enviando: false, error: 'Esto es la vista previa del panel: desde aquí el formulario no envía nada.' })
+      return
+    }
+    setEstado({ enviando: true, error: null })
+    const resultado = await enviarMensaje({ ...datos, destino })
+    if (resultado.ok) {
+      setSent(true)
+      setDatos(VACIO)
+      setEstado({ enviando: false, error: null })
+      return
+    }
+    // Si no ha salido, se dice, y lo escrito se queda en el formulario.
+    setEstado({
+      enviando: false,
+      error: resultado.error ||
+        `No hemos podido enviar tu mensaje. Llámanos al ${PHONES[0].label} o escríbenos a ${EMAIL_GENERAL}.`,
+    })
   }
 
   return (
@@ -140,42 +189,76 @@ export default function Contact() {
             </div>
           ) : (
             <form onSubmit={handleSubmit}>
-              <input type="hidden" name="destino" value={destino} />
               <div className="form-row">
                 <div className="form-group" style={{ marginBottom: 0 }}>
-                  <label className="form-label">Nombre *</label>
-                  <input ref={primerCampo} type="text" className="form-input" placeholder="Tu nombre" required />
+                  <label className="form-label" htmlFor="contacto-nombre">Nombre *</label>
+                  <input
+                    ref={primerCampo} id="contacto-nombre" type="text" className="form-input" placeholder="Tu nombre"
+                    autoComplete="name" maxLength={80} required value={datos.nombre} onChange={campo('nombre')}
+                  />
                 </div>
                 <div className="form-group" style={{ marginBottom: 0 }}>
-                  <label className="form-label">Empresa</label>
-                  <input type="text" className="form-input" placeholder="Nombre del negocio" />
+                  <label className="form-label" htmlFor="contacto-empresa">Empresa</label>
+                  <input
+                    id="contacto-empresa" type="text" className="form-input" placeholder="Nombre del negocio"
+                    autoComplete="organization" maxLength={120} value={datos.empresa} onChange={campo('empresa')}
+                  />
                 </div>
               </div>
               <div className="form-row">
                 <div className="form-group" style={{ marginBottom: 0 }}>
-                  <label className="form-label">Teléfono *</label>
-                  <input type="tel" className="form-input" placeholder="Ej. 922 000 000" required />
+                  <label className="form-label" htmlFor="contacto-telefono">Teléfono *</label>
+                  <input
+                    id="contacto-telefono" type="tel" className="form-input" placeholder="Ej. 922 000 000"
+                    autoComplete="tel" maxLength={30} required value={datos.telefono} onChange={campo('telefono')}
+                  />
                 </div>
                 <div className="form-group" style={{ marginBottom: 0 }}>
-                  <label className="form-label">Email *</label>
-                  <input type="email" className="form-input" placeholder="tu@empresa.com" required />
+                  <label className="form-label" htmlFor="contacto-email">Email *</label>
+                  <input
+                    id="contacto-email" type="email" className="form-input" placeholder="tu@empresa.com"
+                    autoComplete="email" maxLength={120} required value={datos.email} onChange={campo('email')}
+                  />
                 </div>
               </div>
               <div className="form-group">
-                <label className="form-label">Mensaje</label>
+                <label className="form-label" htmlFor="contacto-mensaje">Mensaje</label>
                 <textarea
+                  id="contacto-mensaje"
                   className="form-textarea"
                   placeholder="Describe brevemente el material, cantidad aproximada y cualquier detalle relevante..."
+                  maxLength={2000}
+                  value={datos.mensaje}
+                  onChange={campo('mensaje')}
                 />
               </div>
-              <button type="submit" className="form-submit">
-                Enviar mensaje
-                <svg width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2.2" viewBox="0 0 24 24">
-                  <path d="M5 12h14M12 5l7 7-7 7" />
-                </svg>
+
+              {/* Campo trampa: no se ve ni se llega a él con el tabulador; solo
+                  lo rellenan los robots, y entonces el servidor no hace nada. */}
+              <div className="form-trampa" aria-hidden="true">
+                <label htmlFor="contacto-web">Web</label>
+                <input id="contacto-web" type="text" tabIndex={-1} autoComplete="off" value={datos.web} onChange={campo('web')} />
+              </div>
+
+              <label className="form-check">
+                <input type="checkbox" required checked={datos.privacidad} onChange={campo('privacidad')} />
+                <span>
+                  He leído y acepto la <a href="#/politica-de-privacidad">política de privacidad</a>. *
+                </span>
+              </label>
+
+              {estado.error && <p className="form-error" role="alert">{estado.error}</p>}
+
+              <button type="submit" className="form-submit" disabled={estado.enviando}>
+                {estado.enviando ? 'Enviando…' : 'Enviar mensaje'}
+                {!estado.enviando && (
+                  <svg width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2.2" viewBox="0 0 24 24">
+                    <path d="M5 12h14M12 5l7 7-7 7" />
+                  </svg>
+                )}
               </button>
               <p className="form-privacy">
-                Al enviar aceptas nuestra <a href="#/politica-de-privacidad">política de privacidad</a>.
+                Guardamos tu mensaje 6 meses para poder atenderlo; después se borra.
               </p>
             </form>
           )}

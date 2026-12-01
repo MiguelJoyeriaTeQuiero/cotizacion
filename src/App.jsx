@@ -13,6 +13,7 @@ import Footer from './components/Footer'
 import LegalPage from './components/LegalPage'
 import CookieBanner from './components/CookieBanner'
 import { useMetalPrices } from './hooks/useMetalPrices'
+import { VISTA_PREVIA, abrirFueraDelMarco } from './vistaPrevia'
 
 const LEGAL_SLUGS = [
   'aviso-legal',
@@ -70,6 +71,9 @@ export default function App() {
   const [legalSlug, setLegalSlug] = useState(getLegalSlug)
   const metalData = useMetalPrices()
 
+  // Vista previa desde el panel: lo que sale de la portada, en otra pestaña.
+  useEffect(() => (VISTA_PREVIA ? abrirFueraDelMarco() : undefined), [])
+
   // Hash-based routing for legal pages
   useEffect(() => {
     const onHashChange = () => {
@@ -126,7 +130,7 @@ export default function App() {
         <NavBar scrolled />
         <LegalPage slug={legalSlug} />
         <Footer />
-        <CookieBanner />
+        {!VISTA_PREVIA && <CookieBanner />}
       </>
     )
   }
@@ -145,7 +149,7 @@ export default function App() {
       <WhyUs />
       <Contact />
       <Footer />
-      <CookieBanner />
+      {!VISTA_PREVIA && <CookieBanner />}
     </>
   )
 }

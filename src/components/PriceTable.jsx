@@ -52,7 +52,7 @@ function GradeTable({ grades, dailyChange, decimals }) {
 
 export default function PriceTable({ metalData }) {
   const [tab, setTab] = useState('gold')
-  const { fixing, gold, silver, change, lastFetch, loading } = metalData
+  const { fixing, gold, silver, change, lastFetch, loading, formulasRespaldo } = metalData
   const grades = tab === 'gold' ? gold : silver
 
   const fmtTime = (d) => d
@@ -95,6 +95,15 @@ export default function PriceTable({ metalData }) {
             </div>
           </div>
         </div>
+
+        {/* Si el servidor no ha podido leer las fórmulas publicadas, calcula con
+            las de respaldo: los precios pueden no ser los de hoy y se dice. */}
+        {formulasRespaldo && (
+          <p className="pt-aviso" role="status">
+            <strong>Precios orientativos:</strong> ahora mismo no podemos aplicar nuestra tarifa
+            actualizada. Llámanos para confirmar el precio.
+          </p>
+        )}
 
         {/* Tabs */}
         <div className="pt-tabs fade-up d1">

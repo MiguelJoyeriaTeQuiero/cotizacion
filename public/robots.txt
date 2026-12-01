@@ -1,4 +1,7 @@
+# La web no se indexa, por decisión del negocio: lo dicen la cabecera
+# X-Robots-Tag (vercel.json) y la etiqueta robots de la página.
+#
+# No se bloquea el rastreo a propósito: si Google no pudiera entrar, no
+# llegaría a leer el «no indexar» y podría seguir enseñando la dirección.
 User-agent: *
 Allow: /
-
-Sitemap: https://www.oroalmayor.com/sitemap.xml

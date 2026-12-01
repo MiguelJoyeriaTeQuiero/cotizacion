@@ -126,6 +126,9 @@ export function useMetalPrices() {
     lastFetch: meta.lastFetch,
     loading: meta.loading,
     sparklineGold,
+    // El servidor no ha podido leer las fórmulas publicadas y calcula con las
+    // de respaldo: la tabla lo avisa.
+    formulasRespaldo: data.formulasRespaldo === true,
   }), [data, meta, sparklineGold])
 
   return value
