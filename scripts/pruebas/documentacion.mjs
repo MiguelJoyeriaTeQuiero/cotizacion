@@ -8,7 +8,8 @@ import { startDocs } from '../docs-server.mjs'
 test('OpenAPI válido, todos los handlers cubiertos, ejemplos y artefactos sincronizados', async () => {
   const result = await validateDocuments(await documents())
   assert.equal(result.routes, 12)
-  assert.equal(result.operations, 22)
+  // 21: la tienda ya no anula cierres (el DELETE de /api/cierres no existe).
+  assert.equal(result.operations, 21)
 })
 
 test('la vista de lanzamiento excluye cierres y la completa conserva su estado aplazado', () => {
@@ -77,7 +78,7 @@ test('el servidor documental es solo lectura y no expone API, archivos arbitrari
   const server = await startDocs({ port: 0, observe: false, log: () => {} })
   t.after(async () => { server.closeAllConnections(); server.close(); await once(server, 'close') })
   const base = `http://127.0.0.1:${server.address().port}`
-  for (const path of ['/docs/', '/docs/guia', '/docs/openapi.json', '/docs/openapi.actual.json', '/docs/status.json', '/docs/assets/swagger-ui-bundle.js']) {
+  for (const path of ['/docs/', '/docs/guia', '/docs/verificacion', '/docs/verification.js', '/docs/verification.json', '/docs/openapi.json', '/docs/openapi.actual.json', '/docs/status.json', '/docs/assets/swagger-ui-bundle.js']) {
     const response = await fetch(base + path)
     assert.equal(response.status, 200, path)
     assert.match(response.headers.get('content-security-policy'), /connect-src 'self'/)
@@ -88,7 +89,7 @@ test('el servidor documental es solo lectura y no expone API, archivos arbitrari
     assert.equal(response.status, 404, path)
     await response.text()
   }
-  const post = await fetch(base + '/docs/openapi.json', { method: 'POST', body: '{}' })
+  const post = await fetch(base + '/docs/verification.json', { method: 'POST', body: '{}' })
   assert.equal(post.status, 405)
   assert.equal(post.headers.get('allow'), 'GET, HEAD')
   await post.text()

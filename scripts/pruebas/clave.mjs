@@ -13,6 +13,8 @@ delete process.env.VERCEL
 delete process.env.GOLDAPI_KEY
 delete process.env.RESEND_API_KEY
 delete process.env.CORREO_DESDE
+// Pedir el cierre del que sale el papel no puede depender de la hora.
+process.env.CIERRES_HORARIO_FORZADO = 'abierto'
 
 const { hashPassword } = await import(`${BASE}/_lib/crypto.js`)
 const PW = 'contrasena-de-prueba-local-2026'
@@ -139,10 +141,14 @@ r = await call(clientes, { method: 'GET', url: `/api/admin/clientes?id=${cliente
 check('y la marca de «lo ha pedido» se retira sola', !r.body.cliente?.claveSolicitadaEn, r.body.cliente?.claveSolicitadaEn)
 
 // ─── El justificante ─────────────────────────────────────────────────────────
+// Los cierres nacen desactivados: el gerente los activa antes de pedir uno.
+
+r = await call(cierres, { method: 'PUT', cookie: admin, body: { accion: 'interruptor', activos: true } })
+check('el gerente activa los cierres', r.statusCode === 200, JSON.stringify(r.body).slice(0, 120))
 
 r = await call(cierres, {
   method: 'POST', cookie: cliente, portal: true,
-  body: { lineas: [{ metal: 'gold', key: 'au18', gramos: 120.5 }] },
+  body: { modalidad: 'cierre', lineas: [{ metal: 'gold', key: 'au18', gramos: 120.5 }] },
 })
 const ref = r.body.cierre?.ref
 check('hay un cierre del que sacar el papel', r.statusCode === 201, JSON.stringify(r.body).slice(0, 120))
@@ -157,6 +163,13 @@ check('y el PDF está cerrado en condiciones',
   Buffer.isBuffer(pdf) ? pdf.subarray(-8).toString('latin1') : 'no es un buffer')
 check('con su nombre de archivo',
   String(r.getHeader('content-disposition')).includes(`${ref}.pdf`), r.getHeader('content-disposition'))
+check('el papel de la tienda lleva el precio por gramo, sin importes',
+  Buffer.isBuffer(pdf) && pdf.toString('latin1').includes('GRAMO') && !pdf.toString('latin1').includes('IMPORTE'),
+  'el PDF de la tienda trae importes')
+
+r = await call(cierres, { method: 'GET', url: `/api/cierres?ref=${ref}&formato=pdf`, cookie: admin })
+check('el de TQM sí lleva los importes',
+  Buffer.isBuffer(r.crudo) && r.crudo.toString('latin1').includes('IMPORTE'), r.statusCode)
 
 r = await call(cierres, { method: 'GET', url: `/api/cierres?ref=${ref}&formato=csv`, cookie: cliente, portal: true })
 check('el bloque del ERP no es cosa del cliente', r.statusCode === 403, r.statusCode)

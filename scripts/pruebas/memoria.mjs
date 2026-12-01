@@ -90,6 +90,46 @@ m = await dia.mediaDelDia('2026-11-18', { ahora: ahoraMem })
 check('hoy antes de las 17:00 está en curso', m.enCurso === true)
 await redis().del(SERIE)
 
+// ── Fichas de clientes por turnos ──
+const cl = await import(`${BASE}/_lib/clientes.js`)
+const ficha = (n, extra = {}) => ({
+  empresa: { razonSocial: `Tienda ${n} SL`, cif: `B1000000${n}`, nombreComercial: '', direccion: 'Calle 1', poblacion: 'Arona', provincia: 'Santa Cruz de Tenerife', cp: '38650', iae: '' },
+  contacto: { persona: 'Persona', telefono: '922000000', telefonoTienda: '', email: `tienda${n}@ejemplo.test` },
+  titular: { nombre: 'Persona', dni: '00000000T' },
+  cobro: { iban: 'ES9121000418450200051332' },
+  ...extra,
+})
+const opcionesAlta = { passwordHash: hashPassword('contrasena-larga-de-prueba'), ip: '127.0.0.1', condicionesVersion: 'v1' }
+const [alta1, alta2] = await Promise.all([cl.crearCliente(ficha(1), opcionesAlta), cl.crearCliente(ficha(2), opcionesAlta)])
+const listaClientes = await cl.listarClientes()
+check('dos altas a la vez salen las dos en la lista del panel',
+  [alta1.id, alta2.id].every(id => listaClientes.some(c => c.id === id)), JSON.stringify(listaClientes.map(c => c.id)))
+const mismoCorreo = await Promise.allSettled([
+  cl.crearCliente(ficha(3), opcionesAlta),
+  cl.crearCliente(ficha(3, { empresa: { ...ficha(3).empresa, cif: 'B20000003' } }), opcionesAlta),
+])
+check('dos altas a la vez con el mismo correo: entra una',
+  mismoCorreo.filter(x => x.status === 'fulfilled').length === 1 &&
+  mismoCorreo.some(x => x.status === 'rejected' && x.reason?.status === 409), JSON.stringify(mismoCorreo.map(x => x.status)))
+await Promise.all([
+  cl.actualizarCliente(alta1.id, (a) => ({ ...a, documentos: [...a.documentos, { id: 'doc_a' }] })),
+  cl.actualizarCliente(alta1.id, (a) => ({ ...a, documentos: [...a.documentos, { id: 'doc_b' }] })),
+])
+check('dos documentos subidos a la vez se quedan los dos', (await cl.getCliente(alta1.id)).documentos.length === 2,
+  (await cl.getCliente(alta1.id)).documentos.length)
+
+// ── Códigos de recuperación ──
+const viejo = await cl.crearCodigoClave(await cl.getCliente(alta1.id))
+const nuevo = await cl.crearCodigoClave(await cl.getCliente(alta1.id))
+check('al pedir un código nuevo, el anterior deja de valer', (await cl.consumirCodigoClave(viejo.token)) === null)
+const dosALaVez = await Promise.all([cl.consumirCodigoClave(nuevo.token), cl.consumirCodigoClave(nuevo.token)])
+check('el mismo código dos veces a la vez: vale una', dosALaVez.filter(Boolean).length === 1, dosALaVez.filter(Boolean).length)
+const pendiente = await cl.crearCodigoClave(await cl.getCliente(alta1.id))
+await cl.cambiarClave(await cl.getCliente(alta1.id), hashPassword('otra-contrasena-larga'))
+check('al cambiar la contraseña, el código pendiente deja de valer', (await cl.consumirCodigoClave(pendiente.token)) === null)
+const despues = await cl.crearCodigoClave(await cl.getCliente(alta1.id))
+check('y uno pedido después sí vale', Boolean(await cl.consumirCodigoClave(despues.token)))
+
 // Lo más importante: en Vercel este atajo NO puede activarse.
 process.env.VERCEL = '1'
 process.env.NODE_ENV = 'production'

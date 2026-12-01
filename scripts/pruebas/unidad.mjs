@@ -1,10 +1,13 @@
 import { hashPassword, verifyPassword, checkPassword, burnPasswordTime } from '../../api/_lib/crypto.js'
 import { validateFormulas } from '../../api/_lib/validate.js'
 import { DEFAULT_FORMULAS, gradePrice, refreshSecondsOf } from '../../api/_lib/defaults.js'
+import { estadoHorario, textoCerrado, validarFestivos, conInterruptor } from '../../api/_lib/horario.js'
+import { ventanasDe, validarFecha, fechaDe, vacio, acumular, resumir, resumenesDe } from '../../api/_lib/precios-dia.js'
 import { parsearLote } from '../../src/shared/lote.js'
 import { esperaRefresco } from '../../src/shared/refresco.js'
 import { leerCifra } from '../../src/shared/cifras.js'
-import { ventanasDe, validarFecha, fechaDe, vacio, acumular, resumir, resumenesDe } from '../../api/_lib/precios-dia.js'
+import { readFileSync, readdirSync } from 'node:fs'
+import { parseCookies, readJson, origenPublico, ORIGEN_OFICIAL } from '../../api/_lib/http.js'
 
 let fails = 0
 const check = (name, cond) => {
@@ -37,7 +40,16 @@ check('rechaza hash scrypt con contraseña mala', checkPassword('otra', h) === f
 // ── Validación ──
 const ok = validateFormulas({ divisor: 31.1, gold: DEFAULT_FORMULAS.gold, silver: DEFAULT_FORMULAS.silver })
 check('acepta el documento por defecto', ok.ok === true)
-check('normaliza a solo campos conocidos', ok.ok && Object.keys(ok.value.gold[0]).sort().join() === 'f1,f2,f3,fineness,key,label')
+check('normaliza a solo campos conocidos', ok.ok && Object.keys(ok.value.gold[0]).sort().join() === 'enCierre,enWeb,f1,f2,f3,fineness,key,label')
+
+// ── Dónde sale cada ley ──
+const porClave = (lista, key) => lista.find(g => g.key === key)
+check('una ley sin marcas sale en la web y en el cierre',
+  ok.ok && porClave(ok.value.gold, 'au18').enWeb === true && porClave(ok.value.gold, 'au18').enCierre === true)
+check('el 21k y el 8k no salen en la web pero sí en el cierre',
+  ok.ok && ['au21', 'au8'].every(k => porClave(ok.value.gold, k)?.enWeb === false && porClave(ok.value.gold, k)?.enCierre === true))
+const marcaRara = validateFormulas({ divisor: 31.1, gold: [{ key: 'au24', label: 'Oro', fineness: 999, f1: 1, f2: 1, enWeb: 'no' }], silver: DEFAULT_FORMULAS.silver })
+check('rechaza una marca que no es verdadero o falso', marcaRara.ok === false)
 
 const inject = validateFormulas({
   divisor: 31.1,
@@ -164,20 +176,35 @@ check('los precios coinciden exactamente con la fórmula anterior', sameMath)
 console.log('\n  Oro 24k @ fixing 3082 €/oz →', gradePrice(3082, DEFAULT_FORMULAS.gold[0], 31.1).toFixed(2), '€/g')
 console.log('  Plata 925 @ fixing 29,92 €/oz →', gradePrice(29.92, DEFAULT_FORMULAS.silver[1], 31.1).toFixed(3), '€/g')
 
-// ── Cuándo vuelve a pedir la tarifa el navegador ──
-// Una cotización de las 10:00:00 con frecuencia de un minuto caduca a las 10:01:00.
-const consulta = Date.UTC(2026, 9, 29, 10, 0, 0)
-const vigente = { fetchedAt: consulta, refreshSeconds: 60, stale: false }
-check('pide justo después de que caduque la cotización, con 2 s de margen',
-  esperaRefresco(vigente, consulta + 20_000, 0) === 42_000)
-check('el reparto al azar añade como mucho 3 s', esperaRefresco(vigente, consulta + 20_000, 1) === 45_000)
-check('si llega ya caducada, vuelve a mirar a los 5 s', esperaRefresco(vigente, consulta + 90_000, 0) === 5_000)
-check('con el dato retrasado pregunta cada periodo', esperaRefresco({ ...vigente, stale: true }, consulta + 20_000, 0) === 60_000)
-check('sin hora de consulta, también cada periodo', esperaRefresco({ ...vigente, fetchedAt: null }, consulta, 0) === 60_000)
-check('con una frecuencia de horas no espera más de 10 min',
-  esperaRefresco({ ...vigente, refreshSeconds: 3600 }, consulta, 0) === 600_000)
-check('una frecuencia que no es un número no deja el refresco a cero',
-  esperaRefresco({ ...vigente, refreshSeconds: 'a ratos' }, consulta, 0) === 60_000)
+// ── Horario de cierres: de lunes a viernes, de 7:00 a 17:00, hora de Canarias ──
+// Octubre de 2026: hasta el domingo 25 Canarias va en verano (UTC+1); desde
+// el lunes 26, en invierno (UTC+0). El lunes 19 a las 06:00Z son las 7:00.
+const h0 = (iso, festivos = []) => estadoHorario({ ahora: new Date(iso), festivos })
+check('a las 6:59:59 todavía no se puede', h0('2026-10-19T05:59:59Z').abierto === false && h0('2026-10-19T05:59:59Z').motivo === 'antes-de-hora')
+check('a las 7:00 en punto, sí', h0('2026-10-19T06:00:00Z').abierto === true)
+check('a las 16:59:59, todavía', h0('2026-10-19T15:59:59Z').abierto === true)
+check('a las 17:00 en punto, ya no', h0('2026-10-19T16:00:00Z').abierto === false && h0('2026-10-19T16:00:00Z').motivo === 'despues-de-hora')
+check('abierto, dice a qué hora cierra', h0('2026-10-19T10:00:00Z').cierraEn === '2026-10-19T16:00:00.000Z')
+check('el sábado está cerrado', h0('2026-10-24T10:00:00Z').motivo === 'fin-de-semana')
+check('el domingo también', h0('2026-10-25T10:00:00Z').motivo === 'fin-de-semana')
+check('un festivo entre semana, cerrado', h0('2026-10-20T10:00:00Z', ['2026-10-20']).motivo === 'festivo')
+check('el viernes por la tarde abre el lunes a las 7:00, ya en hora de invierno',
+  h0('2026-10-23T16:30:00Z').abreEn === '2026-10-26T07:00:00.000Z')
+check('y al revés en marzo: el lunes 30 a las 7:00 ya es verano',
+  h0('2026-03-27T17:00:00Z').abreEn === '2026-03-30T06:00:00.000Z')
+check('un festivo se salta al buscar la siguiente apertura',
+  h0('2026-10-19T16:30:00Z', ['2026-10-20']).abreEn === '2026-10-21T06:00:00.000Z')
+check('el aviso nombra el día en que se abre',
+  /Abrimos el lunes 26 de octubre a las 7:00/.test(textoCerrado(h0('2026-10-23T16:30:00Z'))))
+check('antes de las 7 dice que se abre hoy', /Hoy abrimos a las 7:00/.test(textoCerrado(h0('2026-10-19T05:00:00Z'))))
+check('el forzado solo cambia lo que se le pide',
+  estadoHorario({ ahora: new Date('2026-10-24T10:00:00Z'), forzado: 'abierto' }).abierto === true &&
+  estadoHorario({ ahora: new Date('2026-10-19T10:00:00Z'), forzado: 'cerrado' }).abierto === false)
+
+const fest = validarFestivos([{ fecha: '2026-12-25', nombre: 'Navidad' }, { fecha: '2026-01-06' }, { fecha: '2026-12-25' }])
+check('los festivos se ordenan y no se repiten', fest.ok && fest.value.map(f => f.fecha).join() === '2026-01-06,2026-12-25')
+check('un 30 de febrero no es un festivo', validarFestivos([{ fecha: '2026-02-30' }]).ok === false)
+check('ni una fecha mal escrita', validarFestivos([{ fecha: '25/12/2026' }]).ok === false)
 
 // ── Media del día: de 7:00 a 17:00, hora de Canarias ──
 // El martes 3 de noviembre de 2026 Canarias va en invierno (UTC+0); el 15 de
@@ -208,7 +235,7 @@ const muestrasDia = Array.from({ length: 14 }, (_, i) => ({
 }))
 const resDia = resumenesDe(muestrasDia).get('2026-11-03')
 check('el día entero cuenta las 14 muestras', resDia.dia.n === 14)
-check('la ventana de 7 a 17, solo las 10 de 7:00 a 16:00', resDia.horario.n === 10)
+check('la ventana de cierres, solo las 10 de 7:00 a 16:00', resDia.horario.n === 10)
 const medDia = resumir(resDia.horario)
 check('la media de la cotización es la de esas 10', medDia.fixing.gold.media === 3006.5 && medDia.fixing.gold.min === 3002 && medDia.fixing.gold.max === 3011)
 check('la media de cada ley, también', medDia.gold.au18.media === 70.65 && medDia.gold.au18.n === 10)
@@ -219,6 +246,89 @@ check('una ley que aparece a mitad del día cuenta solo sus registros', conNueva
 const antes = vacio()
 acumular(antes, muestrasDia[0])
 check('acumular no modifica el acumulado de entrada', antes.n === 0)
+
+// ── Cuándo vuelve a pedir la tarifa el navegador ──
+// Una cotización de las 10:00:00 con frecuencia de un minuto caduca a las 10:01:00.
+const consulta = Date.UTC(2026, 9, 29, 10, 0, 0)
+const vigente = { fetchedAt: consulta, refreshSeconds: 60, stale: false }
+check('pide justo después de que caduque la cotización, con 2 s de margen',
+  esperaRefresco(vigente, consulta + 20_000, 0) === 42_000)
+check('el reparto al azar añade como mucho 3 s', esperaRefresco(vigente, consulta + 20_000, 1) === 45_000)
+check('si llega ya caducada, vuelve a mirar a los 5 s', esperaRefresco(vigente, consulta + 90_000, 0) === 5_000)
+check('con el dato retrasado pregunta cada periodo', esperaRefresco({ ...vigente, stale: true }, consulta + 20_000, 0) === 60_000)
+check('sin hora de consulta, también cada periodo', esperaRefresco({ ...vigente, fetchedAt: null }, consulta, 0) === 60_000)
+check('con una frecuencia de horas no espera más de 10 min',
+  esperaRefresco({ ...vigente, refreshSeconds: 3600 }, consulta, 0) === 600_000)
+check('una frecuencia que no es un número no deja el refresco a cero',
+  esperaRefresco({ ...vigente, refreshSeconds: 'a ratos' }, consulta, 0) === 60_000)
+
+// ── La política de seguridad del portal deja subir documentos ──
+// La librería de Blob sube a su propia API (hoy https://vercel.com/api/blob).
+// Si la política del portal no la permite, el navegador corta la subida y
+// ninguna tienda puede completar el alta. Si se actualiza la librería y cambia
+// esa dirección, esta prueba avisa antes de publicar.
+const vercelJson = JSON.parse(readFileSync(new URL('../../vercel.json', import.meta.url), 'utf8'))
+const cspPortal = vercelJson.headers.find(h => h.source === '/portal/:path*')
+  ?.headers.find(x => x.key === 'Content-Security-Policy')?.value || ''
+const connectSrc = (cspPortal.match(/connect-src ([^;]+)/)?.[1] || '').trim().split(/\s+/)
+const distBlob = new URL('../../node_modules/@vercel/blob/dist/', import.meta.url)
+const apiBlob = readdirSync(distBlob)
+  .filter(f => /\.(c?js|mjs)$/.test(f))
+  .map(f => readFileSync(new URL(f, distBlob), 'utf8').match(/defaultVercelBlobApiUrl = "([^"]+)"/)?.[1])
+  .find(Boolean)
+const cubre = (fuente, url) => (fuente.endsWith('/') ? `${url}/`.startsWith(fuente) : url === fuente)
+check('se sabe a qué dirección sube la librería de Blob', Boolean(apiBlob))
+check(`la política del portal deja subir a ${apiBlob}`, connectSrc.some(f => cubre(f, apiBlob)))
+check('y sin comodines para todo', !connectSrc.includes('*') && !connectSrc.includes('https:') && !connectSrc.includes('https://vercel.com'))
+
+// ── El interruptor de los cierres manda sobre el horario ──
+const enHora = estadoHorario({ ahora: new Date('2026-09-16T09:00:00Z'), forzado: 'abierto' })
+const apagado = conInterruptor(enHora, false)
+check('con el interruptor apagado no se puede pedir aunque sea hora', enHora.abierto && !apagado.abierto && apagado.motivo === 'desactivados' && apagado.activos === false)
+check('y no se anuncia ninguna apertura', apagado.abreEn === null && apagado.cierraEn === null)
+check('el texto pide que llamen', /llámanos al/.test(textoCerrado(apagado)))
+check('encendido, el horario queda como estaba', JSON.stringify(conInterruptor(enHora, true)) === JSON.stringify({ ...enHora, activos: true }))
+
+// ── La web pública solo se deja meter en un marco desde el propio dominio ──
+// El panel la enseña en el Resumen («La web ahora»); otra web no puede
+// meterla en un marco suyo. El panel y el portal siguen sin dejarse embeber.
+const cspDe = (fuente) => vercelJson.headers.find(h => h.source === fuente)
+  ?.headers.find(x => x.key === 'Content-Security-Policy')?.value || ''
+const reglaMarco = vercelJson.headers.find(h => h.headers.some(x => x.key === 'Content-Security-Policy' && x.value === "frame-ancestors 'self'"))
+const casaMarco = (ruta) => Boolean(reglaMarco) && new RegExp(`^${reglaMarco.source}$`).test(ruta)
+check('la web pública solo se deja embeber desde su propio dominio', casaMarco('/') && casaMarco('/assets/index.js'))
+check('esa regla no toca el panel, el portal ni la API', ['/admin', '/admin/', '/portal/', '/api/prices'].every(r => !casaMarco(r)))
+check('el panel y el portal siguen sin dejarse embeber', ["/admin/:path*", '/portal/:path*'].every(f => /frame-ancestors 'none'/.test(cspDe(f))))
+check('el panel puede enseñar la web en un marco', /default-src 'self'/.test(cspDe('/admin/:path*')) && !/frame-src/.test(cspDe('/admin/:path*')))
+
+// ── La dirección de los enlaces de los correos no sale de la petición (SEC-11) ──
+check('en producción, la dirección oficial', origenPublico({ VERCEL_ENV: 'production', VERCEL_URL: 'cotizacion-abc.vercel.app' }) === ORIGEN_OFICIAL)
+check('que es www.tequierometales.es', ORIGEN_OFICIAL === 'https://www.tequierometales.es')
+check('en una copia de prueba de Vercel, la suya', origenPublico({ VERCEL_ENV: 'preview', VERCEL_URL: 'cotizacion-abc.vercel.app' }) === 'https://cotizacion-abc.vercel.app')
+check('en el ordenador, localhost', origenPublico({}) === 'http://localhost:3000')
+check('APP_ORIGIN manda, sin la barra final', origenPublico({ APP_ORIGIN: 'https://nueva.example/', VERCEL_ENV: 'production' }) === 'https://nueva.example')
+check('una APP_ORIGIN con ruta o rara no se usa', origenPublico({ APP_ORIGIN: 'https://otra.example/ruta', VERCEL_ENV: 'production' }) === ORIGEN_OFICIAL &&
+  origenPublico({ APP_ORIGIN: 'javascript:alert(1)' }) === 'http://localhost:3000')
+check('una VERCEL_URL rara tampoco', origenPublico({ VERCEL_URL: 'otra.example/ruta' }) === 'http://localhost:3000')
+
+// ── La web no se indexa (decisión del negocio) ──
+// Lo dicen la cabecera de vercel.json y la etiqueta de la página. robots.txt
+// no bloquea el rastreo: si lo hiciera, Google no leería el «no indexar».
+const reglaIndexar = vercelJson.headers.find(h => h.source === '/(.*)' && h.headers.some(x => x.key === 'X-Robots-Tag'))
+check('la cabecera dice que no se indexe ninguna página', /noindex/.test(reglaIndexar?.headers.find(x => x.key === 'X-Robots-Tag')?.value || ''))
+const portada = readFileSync(new URL('../../index.html', import.meta.url), 'utf8')
+check('la portada dice lo mismo', /<meta name="robots" content="noindex, nofollow"/.test(portada) && !/content="index/.test(portada))
+const robotsTxt = readFileSync(new URL('../../public/robots.txt', import.meta.url), 'utf8')
+check('robots.txt no bloquea el rastreo, para que se lea el «no indexar»', !/^\s*Disallow:\s*\/\s*$/m.test(robotsTxt) && !/^\s*Sitemap:/mi.test(robotsTxt))
+
+// ── Cookies y tamaño de las peticiones ──
+const conCookies = (cabecera) => parseCookies({ headers: { cookie: cabecera } })
+check('una cookie mal codificada no tumba la lectura', conCookies('ajena=%E0%A4%A; tqm_cliente=abc').tqm_cliente === 'abc')
+check('las demás se leen bien', conCookies('a=uno%20dos; b=tres').a === 'uno dos')
+let demasiado = false
+try { await readJson({ body: { texto: 'x'.repeat(5000) } }, 1024) } catch (err) { demasiado = err.code === 'BODY_TOO_LARGE' }
+check('un cuerpo ya leído por Vercel también respeta el límite', demasiado)
+check('y uno pequeño pasa', (await readJson({ body: { a: 1 } }, 1024)).a === 1)
 
 // ── Cifras tecleadas (el fixing del simulador) ──
 for (const [texto, esperado] of [

@@ -70,6 +70,11 @@ const port = server.address().port
 process.env.UPSTASH_REDIS_REST_URL = `http://127.0.0.1:${port}`
 process.env.UPSTASH_REDIS_REST_TOKEN = 'token-de-prueba'
 delete process.env.GOLDAPI_KEY // fuerza el camino de respaldo, sin salir a Internet
+delete process.env.RESEND_API_KEY // sin proveedor de correo: nada sale a Internet
+delete process.env.CORREO_DESDE
+// Las pruebas no pueden depender de la hora a la que se lancen. El horario se
+// prueba aparte, con el reloj en la mano (unidad.mjs y cierres.mjs).
+process.env.CIERRES_HORARIO_FORZADO = 'abierto'
 
 const { hashPassword } = await import(`${BASE}/_lib/crypto.js`)
 const PASSWORD = 'contrasena-larga-de-prueba-2026'
@@ -92,17 +97,17 @@ const cierres = (await import(`${BASE}/cierres.js`)).default
 const prices = (await import(`${BASE}/prices.js`)).default
 
 // ─── Harness de req/res ──────────────────────────────────────────────────────
-function call(handler, { method = 'GET', body, origin = 'https://www.oroalmayor.com', cookie, url = '' } = {}) {
+function call(handler, { method = 'GET', body, origin = 'https://www.oroalmayor.com', cookie, url = '', ip = '203.0.113.9', host = 'www.oroalmayor.com' } = {}) {
   const payload = body ? JSON.stringify(body) : ''
   const req = Readable.from(payload ? [Buffer.from(payload)] : [])
   req.method = method
   // Los endpoints que leen parámetros de consulta necesitan una URL.
   req.url = `/api/prueba${url}`
-  req.headers = { host: 'www.oroalmayor.com', 'user-agent': 'prueba' }
+  req.headers = { host, 'user-agent': 'prueba' }
   if (origin) req.headers.origin = origin
   if (cookie) req.headers.cookie = cookie
   if (payload) req.headers['content-type'] = 'application/json'
-  req.socket = { remoteAddress: '203.0.113.9' }
+  req.socket = { remoteAddress: ip }
 
   const res = {
     statusCode: 200,
@@ -346,7 +351,7 @@ check('la muestra apuntada se suma al resumen de su día', resumenHoy?.dia?.n ==
 
 r = await call(seriesEndpoint, { method: 'GET', cookie, url: `?fecha=${hoyCanarias}` })
 check('media de hoy → 200', r.statusCode === 200, r.statusCode)
-check('la media dice el día, la zona y la ventana de 7 a 17',
+check('la media dice el día, la zona y el horario de cierres',
   r.body.fecha === hoyCanarias && r.body.zona === 'Atlantic/Canary' && r.body.apertura === '7:00' && r.body.cierre === '17:00', JSON.stringify(r.body).slice(0, 200))
 check('la media de hoy cuenta solo lo que cae de 7:00 a 17:00',
   resumenHoy?.horario?.n === 1 ? r.body.media?.n === 1 : r.body.media === null, JSON.stringify(r.body.media).slice(0, 140))
@@ -381,10 +386,13 @@ const ALTA = {
     provincia: 'Santa Cruz de Tenerife', cp: '38002', iae: '491.1',
   },
   contacto: { persona: 'Ana Pérez', telefono: '922000111', telefonoTienda: '', email: 'Ana@Joyeria.example ' },
-  titular: { nombre: 'Ana Pérez', dni: '12345678Z' },
+  titular: { nombre: 'Ana Pérez', dni: '12345678Z', cargo: 'administrador-unico' },
+  titularReal: { personas: [{ nombre: 'Ana Pérez', dni: '12345678Z', porcentaje: '60' }] },
+  prp: { es: false },
   cobro: { iban: 'ES91 2100 0418 4502 0005 1332' },
   password: 'una-clave-larga-2026',
   condiciones: true,
+  privacidad: true,
 }
 
 // Un PNG y un PDF de verdad, aunque diminutos: la comprobación mira la firma.
@@ -402,12 +410,31 @@ check('el error dice qué corregir', (r.body.details || []).some(d => d.includes
 r = await call(cuenta, { method: 'POST', body: { ...ALTA, condiciones: false } })
 check('alta sin aceptar condiciones → 422', r.statusCode === 422, r.statusCode)
 
+r = await call(cuenta, { method: 'POST', body: { ...ALTA, privacidad: undefined } })
+check('alta sin aceptar la privacidad, aparte → 422', r.statusCode === 422, r.statusCode)
+
+r = await call(cuenta, { method: 'POST', body: { ...ALTA, prp: undefined } })
+check('alta sin la declaración de cargo público → 422',
+  r.statusCode === 422 && (r.body.details || []).some(d => d.includes('cargo público')), JSON.stringify(r.body.details))
+
+r = await call(cuenta, { method: 'POST', body: { ...ALTA, titularReal: { personas: [{ nombre: 'Ana Pérez', dni: '12345678Z', porcentaje: 20 }] } } })
+check('un titular real del 20 % no lo es → 422', r.statusCode === 422, r.statusCode)
+
+r = await call(cuenta, { method: 'POST', body: { ...ALTA, titularReal: {} } })
+check('sin titular real ni la casilla de «nadie» → 422', r.statusCode === 422, r.statusCode)
+
+r = await call(cuenta, { method: 'POST', body: { ...ALTA, titular: { ...ALTA.titular, cargo: 'jefe' } } })
+check('un cargo que no está en la lista → 422', r.statusCode === 422, r.statusCode)
+
 r = await call(cuenta, { method: 'POST', body: ALTA })
 check('alta correcta → 201', r.statusCode === 201, JSON.stringify(r.body).slice(0, 160))
 const cookieCliente = cookieFrom(r)
 check('la sesión del cliente es HttpOnly', String(r.getHeader('set-cookie')).includes('HttpOnly'))
 check('el correo se normaliza', r.body.cliente?.contacto?.email === 'ana@joyeria.example', r.body.cliente?.contacto?.email)
 check('la solicitud nace sin enviar', r.body.cliente?.enviadoEn === null, r.body.cliente?.enviadoEn)
+check('guarda el titular real y la declaración de cargo público',
+  r.body.cliente?.titularReal?.personas?.[0]?.porcentaje === 60 && r.body.cliente?.prp?.es === false,
+  JSON.stringify([r.body.cliente?.titularReal, r.body.cliente?.prp]))
 const clienteId = r.body.cliente.id
 
 r = await call(cuenta, { method: 'POST', body: { ...ALTA, empresa: { ...ALTA.empresa, cif: 'B87654321' } } })
@@ -506,7 +533,8 @@ r = await call(clientesAdmin, {
   body: { id: clienteId, accion: 'aprobar', limites: { porCierre: 8000, reservaMinutos: 60 } },
 })
 check('aprobar → 200', r.body.cliente?.estado === 'aprobado', r.statusCode)
-check('se guardan los límites de la ficha', r.body.cliente?.limites?.reservaMinutos === 60, JSON.stringify(r.body.cliente?.limites))
+check('se guardan los límites de la ficha', r.body.cliente?.limites?.porCierre === 8000, JSON.stringify(r.body.cliente?.limites))
+check('la reserva en minutos ya no existe: se ignora', r.body.cliente?.limites?.reservaMinutos === undefined, JSON.stringify(r.body.cliente?.limites))
 check('la decisión queda firmada', r.body.cliente?.historial?.[0]?.por === 'miguel', JSON.stringify(r.body.cliente?.historial?.[0]))
 
 r = await call(docsPortal, { method: 'POST', cookie: cookieCliente, body: { accion: 'local', base64: PNG, nombre: 'tarde.png', tipo: 'image/png', etiqueta: 'Tarde' } })
@@ -514,38 +542,42 @@ check('un expediente aprobado ya no se toca → 409', r.statusCode === 409, r.st
 
 // ─── 12.13. Cierres ─────────────────────────────────────────────────────────
 // El cliente de las pruebas anteriores ya está aprobado con reserva de 60 min.
+// Los cierres nacen desactivados: el gerente los activa antes de nada.
+
+r = await call(cierres, { method: 'PUT', cookie, body: { accion: 'interruptor', activos: true } })
+check('el gerente activa los cierres', r.statusCode === 200 && r.body.interruptor?.activos === true, JSON.stringify(r.body))
 
 r = await call(formulas, { method: 'GET', cookie })
 const LEY_ORO = r.body.gold[0].key
 const LEY_PLATA = r.body.silver[0].key
 
-r = await call(cierres, { method: 'POST', body: { lineas: [{ metal: 'gold', key: LEY_ORO, gramos: 100 }] } })
+r = await call(cierres, { method: 'POST', body: { modalidad: 'cierre', lineas: [{ metal: 'gold', key: LEY_ORO, gramos: 100 }] } })
 check('pedir un cierre sin sesión → 401', r.statusCode === 401, r.statusCode)
 
 r = await call(cierres, {
   method: 'POST', cookie: cookieCliente,
-  body: { lineas: [{ metal: 'gold', key: LEY_ORO, gramos: 100 }] }, origin: null,
+  body: { modalidad: 'cierre', lineas: [{ metal: 'gold', key: LEY_ORO, gramos: 100 }] }, origin: null,
 })
 check('pedir un cierre sin Origin → 403', r.statusCode === 403, r.statusCode)
 
-r = await call(cierres, { method: 'POST', cookie: cookieCliente, body: { lineas: [] } })
+r = await call(cierres, { method: 'POST', cookie: cookieCliente, body: { modalidad: 'cierre', lineas: [] } })
 check('un lote vacío → 422', r.statusCode === 422, r.statusCode)
 
 r = await call(cierres, {
   method: 'POST', cookie: cookieCliente,
-  body: { lineas: [{ metal: 'oro', key: LEY_ORO, gramos: 100 }] },
+  body: { modalidad: 'cierre', lineas: [{ metal: 'oro', key: LEY_ORO, gramos: 100 }] },
 })
 check('un metal inventado → 422', r.statusCode === 422, r.statusCode)
 
 r = await call(cierres, {
   method: 'POST', cookie: cookieCliente,
-  body: { lineas: [{ metal: 'gold', key: LEY_ORO, gramos: -5 }] },
+  body: { modalidad: 'cierre', lineas: [{ metal: 'gold', key: LEY_ORO, gramos: -5 }] },
 })
 check('gramos negativos → 422', r.statusCode === 422, r.statusCode)
 
 r = await call(cierres, {
   method: 'POST', cookie: cookieCliente,
-  body: { lineas: [{ metal: 'gold', key: 'no_existe', gramos: 10 }] },
+  body: { modalidad: 'cierre', lineas: [{ metal: 'gold', key: 'no_existe', gramos: 10 }] },
 })
 check('una ley que no está en la tabla → 422', r.statusCode === 422, r.statusCode)
 
@@ -553,6 +585,7 @@ check('una ley que no está en la tabla → 422', r.statusCode === 422, r.status
 r = await call(cierres, {
   method: 'POST', cookie: cookieCliente,
   body: {
+    modalidad: 'cierre',
     lineas: [
       { metal: 'gold', key: LEY_ORO, gramos: 100, precioGramo: 999999, importe: 1 },
       { metal: 'silver', key: LEY_PLATA, gramos: 250 },
@@ -560,9 +593,16 @@ r = await call(cierres, {
   },
 })
 check('pedir un cierre → 201', r.statusCode === 201, JSON.stringify(r.body).slice(0, 200))
+const deLaTienda = r.body.cierre
+check('la referencia tiene forma de referencia (CIE26-1w)', /^CIE\d{2}-[1-9]\d*w$/.test(deLaTienda?.ref || ''), deLaTienda?.ref)
+check('el precio que mande el cliente se ignora', deLaTienda.lineas[0].precioGramo !== 999999, deLaTienda.lineas[0].precioGramo)
+check('a la tienda no le llega ningún importe',
+  deLaTienda.total === undefined && deLaTienda.lineas.every(l => l.importe === undefined), JSON.stringify(deLaTienda.lineas[0]))
+check('pero sí el precio por gramo', deLaTienda.lineas.every(l => Number.isFinite(l.precioGramo)), JSON.stringify(deLaTienda.lineas))
+
+// Los importes se miran donde se ven: en la ficha de TQM.
+r = await call(cierres, { method: 'GET', cookie, url: `?ref=${deLaTienda.ref}` })
 const cierre = r.body.cierre
-check('la referencia tiene forma de referencia', /^TQM-\d{4}-\d{4}$/.test(cierre?.ref || ''), cierre?.ref)
-check('el precio que mande el cliente se ignora', cierre.lineas[0].precioGramo !== 999999, cierre.lineas[0].precioGramo)
 check('el importe se recalcula en el servidor',
   Math.abs(cierre.lineas[0].importe - 100 * cierre.lineas[0].precioGramo) < 0.01,
   `${cierre.lineas[0].importe} vs ${100 * cierre.lineas[0].precioGramo}`)
@@ -570,12 +610,13 @@ check('el total es la suma de los importes',
   Math.abs(cierre.total - (cierre.lineas[0].importe + cierre.lineas[1].importe)) < 0.01, cierre.total)
 check('queda congelada la cotización', cierre.fixing?.gold === 3400, JSON.stringify(cierre.fixing))
 check('nace pendiente de confirmar', cierre.estado === 'pendiente', cierre.estado)
-check('la reserva es la de la ficha del cliente', cierre.reservaMinutos === 60, cierre.reservaMinutos)
+check('la solicitud no lleva caducidad', cierre.reservaMinutos === undefined && cierre.expiraEn === undefined && cierre.vencido === undefined, JSON.stringify(cierre).slice(0, 120))
 check('al cliente no se le devuelve su IP', cierre.ip === undefined, 'viene la IP')
 
 // ─── 12.14. Cada uno ve lo suyo ─────────────────────────────────────────────
 r = await call(cierres, { method: 'GET', cookie: cookieCliente })
 check('el cliente ve sus cierres', r.body.cierres?.length === 1, r.body.cierres?.length)
+check('y en su lista tampoco hay totales', r.body.cierres?.every(c => c.total === undefined), JSON.stringify(r.body.cierres?.[0]))
 
 r = await call(cierres, { method: 'GET', cookie })
 check('TQM ve la bandeja', r.body.cierres?.some(c => c.ref === cierre.ref), JSON.stringify(r.body).slice(0, 140))
@@ -590,10 +631,13 @@ const OTRA = {
     provincia: 'Santa Cruz de Tenerife', cp: '38640', iae: '',
   },
   contacto: { persona: 'Luis Ramos', telefono: '922333444', telefonoTienda: '', email: 'luis@orosur.example' },
-  titular: { nombre: 'Luis Ramos', dni: '11223344X' },
+  titular: { nombre: 'Luis Ramos', dni: '11223344X', cargo: 'apoderado' },
+  titularReal: { ninguno: true },
+  prp: { es: false },
   cobro: { iban: 'ES9121000418450200051332' },
   password: 'otra-clave-larga-2026',
   condiciones: true,
+  privacidad: true,
 }
 r = await call(cuenta, { method: 'POST', body: OTRA })
 const cookieOtra = cookieFrom(r)
@@ -604,9 +648,11 @@ check('otro cliente no ve cierres que no son suyos', (r.body.cierres || []).leng
 
 r = await call(cierres, {
   method: 'POST', cookie: cookieOtra,
-  body: { lineas: [{ metal: 'gold', key: LEY_ORO, gramos: 10 }] },
+  body: { modalidad: 'cierre', lineas: [{ metal: 'gold', key: LEY_ORO, gramos: 10 }] },
 })
 check('un cliente sin aprobar no puede cerrar → 403', r.statusCode === 403, r.statusCode)
+r = await call(cierres, { method: 'GET', cookie: cookieOtra, url: '?vista=tarifa' })
+check('ni ver la tarifa para cerrar → 403', r.statusCode === 403, r.statusCode)
 
 // ─── 12.15. Confirmar y rechazar ────────────────────────────────────────────
 r = await call(cierres, { method: 'PUT', cookie: cookieCliente, body: { ref: cierre.ref, accion: 'confirmar' } })
@@ -632,44 +678,41 @@ r = await call(cierres, { method: 'PUT', cookie, body: { ref: cierre.ref, accion
 check('no se confirma dos veces → 409', r.statusCode === 409, r.statusCode)
 
 r = await call(cierres, { method: 'DELETE', cookie: cookieCliente, body: { ref: cierre.ref } })
-check('un cierre confirmado ya no se anula → 409', r.statusCode === 409, r.statusCode)
+check('la tienda ya no puede anular → 405', r.statusCode === 405, r.statusCode)
 
-// ─── 12.16. La reserva vencida se vuelve a valorar ──────────────────────────
+// ─── 12.16. La reserva no caduca ────────────────────────────────────────────
+// Aunque pase el tiempo y se mueva el mercado, se confirma al precio de la
+// solicitud. Es política de la casa.
 r = await call(cierres, {
   method: 'POST', cookie: cookieCliente,
-  body: { lineas: [{ metal: 'gold', key: LEY_ORO, gramos: 50 }] },
+  body: { modalidad: 'cierre', lineas: [{ metal: 'gold', key: LEY_ORO, gramos: 50 }] },
 })
-const caducado = r.body.cierre
-const totalAntes = caducado.total
+const antiguo = r.body.cierre
+const totalAntes = (await call(cierres, { method: 'GET', cookie, url: `?ref=${antiguo.ref}` })).body.cierre.total
 
-// Se le adelanta el reloj a mano y se cambia el mercado: es lo que pasaría si
-// nadie mira la bandeja durante una hora.
+// Un cierre de antes llevaba fecha de caducidad; se le pone una ya pasada y se
+// cambia el mercado, que es lo que antes obligaba a revalorizar.
 const { getCierre, guardarCierre } = await import(`${BASE}/_lib/cierres.js`)
-await guardarCierre({ ...(await getCierre(caducado.ref)), expiraEn: new Date(Date.now() - 60000).toISOString() })
+await guardarCierre({ ...(await getCierre(antiguo.ref)), expiraEn: new Date(Date.now() - 86400000).toISOString() })
 await setMarketCache({ fixing: { gold: 3800, silver: 34 }, change: { gold: 0, silver: 0 }, fetchedAt: Date.now() })
 
-r = await call(cierres, { method: 'PUT', cookie, body: { ref: caducado.ref, accion: 'confirmar' } })
-check('confirmar con la reserva vencida → 409, no se confirma', r.statusCode === 409, r.statusCode)
-check('y se devuelve el precio nuevo', r.body.cierre?.total > totalAntes, `${totalAntes} → ${r.body.cierre?.total}`)
-check('con la cotización actualizada', r.body.cierre?.fixing?.gold === 3800, JSON.stringify(r.body.cierre?.fixing))
-check('el cierre sigue pendiente', r.body.cierre?.estado === 'pendiente', r.body.cierre?.estado)
+r = await call(cierres, { method: 'PUT', cookie, body: { ref: antiguo.ref, accion: 'confirmar', totalVisto: totalAntes } })
+check('una solicitud de hace un día se confirma → 200', r.body.cierre?.estado === 'confirmado', `${r.statusCode} ${JSON.stringify(r.body).slice(0, 120)}`)
+check('al precio de la solicitud, no al del mercado de ahora', r.body.cierre?.total === totalAntes && r.body.cierre?.fixing?.gold === 3400, `${totalAntes} → ${r.body.cierre?.total}`)
+check('y sin rastro de la caducidad', r.body.cierre?.expiraEn === undefined && r.body.cierre?.revalorizado === undefined, JSON.stringify(r.body.cierre).slice(0, 120))
 
-r = await call(cierres, {
-  method: 'PUT', cookie,
-  body: { ref: caducado.ref, accion: 'confirmar', totalVisto: r.body.cierre.total },
-})
-check('confirmando el precio nuevo sí entra', r.body.cierre?.estado === 'confirmado', r.statusCode)
-
-// ─── 12.17. Anular una solicitud propia ─────────────────────────────────────
+// ─── 12.17. La tienda no anula ──────────────────────────────────────────────
 r = await call(cierres, {
   method: 'POST', cookie: cookieCliente,
-  body: { lineas: [{ metal: 'silver', key: LEY_PLATA, gramos: 1000 }] },
+  body: { modalidad: 'cierre', lineas: [{ metal: 'silver', key: LEY_PLATA, gramos: 1000 }] },
 })
-const anulable = r.body.cierre
-r = await call(cierres, { method: 'DELETE', cookie: cookieOtra, body: { ref: anulable.ref } })
-check('no se puede anular el cierre de otro → 404', r.statusCode === 404, r.statusCode)
-r = await call(cierres, { method: 'DELETE', cookie: cookieCliente, body: { ref: anulable.ref } })
-check('anular el propio → 200', r.body.cierre?.estado === 'anulado', r.statusCode)
+const pendiente = r.body.cierre
+r = await call(cierres, { method: 'DELETE', cookie: cookieOtra, body: { ref: pendiente.ref } })
+check('nadie anula desde el portal, ni lo de otro → 405', r.statusCode === 405, r.statusCode)
+r = await call(cierres, { method: 'DELETE', cookie: cookieCliente, body: { ref: pendiente.ref } })
+check('ni lo propio → 405', r.statusCode === 405, r.statusCode)
+r = await call(cierres, { method: 'GET', cookie: cookieCliente, url: `?ref=${pendiente.ref}` })
+check('y la solicitud sigue pendiente', r.body.cierre?.estado === 'pendiente', r.body.cierre?.estado)
 
 // ─── 13. Fuerza bruta ────────────────────────────────────────────────────────
 let blocked = false
@@ -679,7 +722,7 @@ for (let i = 0; i < 30; i++) {
   const attempt = await call(login, { method: 'POST', body: { username: 'miguel', password: `intento${i}` } })
   if (attempt.statusCode === 429) { blocked = true; break }
 }
-check('la IP se bloquea tras muchos intentos fallidos → 429', blocked, `${intentos} intentos`)
+check('muchos intentos fallidos se bloquean → 429', blocked, `${intentos} intentos`)
 check('el margen es amplio (no bloquea por unos pocos errores)', intentos > 10, `${intentos} intentos`)
 
 // ─── 14. Cierre de sesión ────────────────────────────────────────────────────
@@ -693,7 +736,7 @@ check('la sesión ya no vale tras salir', r.statusCode === 401, r.statusCode)
 
 // ─── 15. Retirar la cuenta invalida las sesiones abiertas ────────────────────
 process.env.ADMIN_USERS = JSON.stringify([{ username: 'miguel', name: 'Miguel', password: hashPassword(PASSWORD) }])
-// nueva sesión (los contadores de intentos se limpian al acertar)
+// Se vacía el almacén: tras la fuerza bruta, la cuenta y la IP quedaron frenadas.
 store.clear(); expiry.clear()
 r = await call(login, { method: 'POST', body: { username: 'miguel', password: PASSWORD } })
 const cookie2 = cookieFrom(r)
@@ -702,7 +745,115 @@ process.env.ADMIN_USERS = '[]' // se retira la cuenta
 r = await call(session, { method: 'GET', cookie: cookie2 })
 check('quitar la cuenta corta la sesión abierta al instante', r.statusCode === 401, r.statusCode)
 
-// ─── 16. La consulta al mercado: un turno, espera tras un fallo y CDN ────────
+// ─── 16. Dos papeles: gerente (todo) y administración (cierres y clientes) ───
+store.clear(); expiry.clear()
+process.env.ADMIN_USERS = JSON.stringify([
+  { username: 'miguel', name: 'Miguel', password: hashPassword(PASSWORD) },
+  { username: 'ana', name: 'Ana', password: hashPassword(PASSWORD), rol: 'administracion' },
+  { username: 'raro', name: 'Raro', password: hashPassword(PASSWORD), rol: 'jefe' },
+  // Los nombres de antes no valen: un papel que no existe no da acceso.
+  { username: 'viejo', name: 'Viejo', password: hashPassword(PASSWORD), rol: 'tramitador' },
+  { username: 'antiguo', name: 'Antiguo', password: hashPassword(PASSWORD), rol: 'admin' },
+])
+r = await call(login, { method: 'POST', body: { username: 'ana', password: PASSWORD } })
+check('la cuenta de administración entra', r.statusCode === 200, r.statusCode)
+check('el acceso dice su papel', r.body?.user?.rol === 'administracion', JSON.stringify(r.body))
+const cookieAdministracion = cookieFrom(r)
+
+r = await call(session, { method: 'GET', cookie: cookieAdministracion })
+check('la sesión dice su papel', r.body?.user?.rol === 'administracion', JSON.stringify(r.body))
+
+r = await call(formulas, { method: 'GET', cookie: cookieAdministracion })
+check('administración no lee fórmulas → 403', r.statusCode === 403, r.statusCode)
+check('el 403 no deja ver ningún factor', !JSON.stringify(r.body).includes('f1'), JSON.stringify(r.body))
+r = await call(formulas, { method: 'PUT', cookie: cookieAdministracion, body: valid })
+check('administración no publica fórmulas → 403', r.statusCode === 403, r.statusCode)
+r = await call(history, { method: 'GET', cookie: cookieAdministracion })
+check('administración no ve el historial → 403', r.statusCode === 403, r.statusCode)
+r = await call(scenarios, { method: 'GET', cookie: cookieAdministracion })
+check('administración no ve los escenarios → 403', r.statusCode === 403, r.statusCode)
+r = await call(scenarios, { method: 'PUT', cookie: cookieAdministracion, body: { name: 'Intruso', snapshot } })
+check('administración no guarda escenarios → 403', r.statusCode === 403, r.statusCode)
+r = await call(seriesEndpoint, { method: 'GET', cookie: cookieAdministracion })
+check('administración no ve la evolución → 403', r.statusCode === 403, r.statusCode)
+r = await call(seriesEndpoint, { method: 'GET', cookie: cookieAdministracion, url: '?fecha=2026-11-03' })
+check('administración no ve la media de un día → 403', r.statusCode === 403, r.statusCode)
+
+r = await call(clientesAdmin, { method: 'GET', cookie: cookieAdministracion })
+check('administración ve las altas de clientes', r.statusCode === 200, r.statusCode)
+r = await call(cierres, { method: 'GET', cookie: cookieAdministracion })
+check('administración ve los cierres', r.statusCode === 200, r.statusCode)
+r = await call(cierres, { method: 'PUT', cookie: cookieAdministracion, body: { accion: 'interruptor', activos: false } })
+check('administración no activa ni desactiva los cierres → 403', r.statusCode === 403, r.statusCode)
+r = await call(cierres, { method: 'GET', cookie: cookieAdministracion, url: '?vista=horario' })
+check('pero ve si están activados', r.statusCode === 200 && typeof r.body.interruptor?.activos === 'boolean', JSON.stringify(r.body))
+r = await call(cierres, { method: 'GET', cookie: cookieAdministracion, url: '?vista=tarifa' })
+check('administración lee la tarifa para ajustar cierres', r.statusCode === 200, r.statusCode)
+check('la tarifa no lleva los factores de las fórmulas', !['f1', 'f2', 'f3'].some(k => k in (r.body?.gold?.[0] || {})), JSON.stringify(r.body?.gold?.[0]))
+
+r = await call(login, { method: 'POST', body: { username: 'miguel', password: PASSWORD } })
+check('sin rol, la cuenta es de gerente', r.body?.user?.rol === 'gerente', JSON.stringify(r.body))
+const cookieGerente = cookieFrom(r)
+r = await call(formulas, { method: 'GET', cookie: cookieGerente })
+check('el gerente lee fórmulas', r.statusCode === 200, r.statusCode)
+r = await call(history, { method: 'GET', cookie: cookieGerente })
+check('el gerente ve el historial', r.statusCode === 200, r.statusCode)
+r = await call(scenarios, { method: 'GET', cookie: cookieGerente })
+check('el gerente ve los escenarios', r.statusCode === 200, r.statusCode)
+r = await call(seriesEndpoint, { method: 'GET', cookie: cookieGerente })
+check('el gerente ve la evolución', r.statusCode === 200, r.statusCode)
+r = await call(clientesAdmin, { method: 'GET', cookie: cookieGerente })
+check('el gerente ve las altas de clientes', r.statusCode === 200, r.statusCode)
+r = await call(cierres, { method: 'GET', cookie: cookieGerente })
+check('el gerente ve los cierres', r.statusCode === 200, r.statusCode)
+
+r = await call(login, { method: 'POST', body: { username: 'raro', password: PASSWORD } })
+check('un rol desconocido no da acceso', r.statusCode === 401, r.statusCode)
+r = await call(login, { method: 'POST', body: { username: 'viejo', password: PASSWORD } })
+check('el papel antiguo «tramitador» ya no da acceso', r.statusCode === 401, r.statusCode)
+r = await call(login, { method: 'POST', body: { username: 'antiguo', password: PASSWORD } })
+check('el papel antiguo «admin» ya no da acceso', r.statusCode === 401, r.statusCode)
+
+// Cambiarle el papel a alguien vale desde su siguiente petición.
+process.env.ADMIN_USERS = JSON.stringify([
+  { username: 'ana', name: 'Ana', password: hashPassword(PASSWORD), rol: 'gerente' },
+])
+r = await call(formulas, { method: 'GET', cookie: cookieAdministracion })
+check('pasar a gerente vale sin volver a entrar', r.statusCode === 200, r.statusCode)
+process.env.ADMIN_USERS = JSON.stringify([
+  { username: 'ana', name: 'Ana', password: hashPassword(PASSWORD), rol: 'administracion' },
+])
+r = await call(formulas, { method: 'GET', cookie: cookieAdministracion })
+check('volver a administración también, al siguiente clic', r.statusCode === 403, r.statusCode)
+
+// Modo sencillo: el gerente por ADMIN_USER y administración aparte.
+store.clear(); expiry.clear()
+process.env.ADMIN_USER = 'miguel'
+process.env.ADMIN_PASSWORD = 'clave-del-gerente-2026'
+process.env.ADMINISTRACION_USER = 'Ana'
+process.env.ADMINISTRACION_PASSWORD = 'clave-de-administracion-2026'
+r = await call(login, { method: 'POST', body: { username: 'ana', password: 'clave-de-administracion-2026' } })
+check('ADMINISTRACION_USER entra junto a ADMIN_USER', r.statusCode === 200 && r.body?.user?.rol === 'administracion', JSON.stringify(r.body))
+r = await call(formulas, { method: 'GET', cookie: cookieFrom(r) })
+check('ADMINISTRACION_USER tampoco lee fórmulas → 403', r.statusCode === 403, r.statusCode)
+r = await call(login, { method: 'POST', body: { username: 'miguel', password: 'clave-del-gerente-2026' } })
+check('ADMIN_USER es el gerente', r.body?.user?.rol === 'gerente', JSON.stringify(r.body))
+
+process.env.ADMINISTRACION_USER = 'miguel'
+process.env.ADMINISTRACION_PASSWORD = 'otra-clave-cualquiera-2026'
+r = await call(login, { method: 'POST', body: { username: 'miguel', password: 'otra-clave-cualquiera-2026' } })
+check('ADMINISTRACION_USER no puede pisar al gerente', r.statusCode === 401, r.statusCode)
+
+// Las variables de antes ya no crean ninguna cuenta.
+delete process.env.ADMINISTRACION_USER
+delete process.env.ADMINISTRACION_PASSWORD
+process.env.TRAMITADOR_USER = 'pepe'
+process.env.TRAMITADOR_PASSWORD = 'clave-de-antes-2026'
+r = await call(login, { method: 'POST', body: { username: 'pepe', password: 'clave-de-antes-2026' } })
+check('TRAMITADOR_USER ya no crea ninguna cuenta', r.statusCode === 401, r.statusCode)
+for (const k of ['ADMIN_USER', 'ADMIN_PASSWORD', 'ADMINISTRACION_USER', 'ADMINISTRACION_PASSWORD', 'TRAMITADOR_USER', 'TRAMITADOR_PASSWORD']) delete process.env[k]
+
+// ─── 17. La consulta al mercado: un turno, espera tras un fallo y CDN ────────
 // GoldAPI se sustituye por un doble que cuenta las llamadas; el resto de
 // peticiones (el Redis simulado) siguen su camino.
 store.clear(); expiry.clear()
@@ -754,6 +905,213 @@ check('con la cotización recién consultada, el tope de 30 s', /s-maxage=30\b/.
 
 globalThis.fetch = fetchReal
 delete process.env.GOLDAPI_KEY
+
+// ─── 17. El freno de intentos: por IP y por cuenta ──────────────────────────
+// 20 fallos por IP y 10 por cuenta, en 15 minutos. Entrar bien solo pone a cero
+// el de la propia cuenta: alternar una cuenta propia ya no deja probar
+// contraseñas de otra sin freno.
+const { readRate: leerIntentos } = await import(`${BASE}/_lib/store.js`)
+store.clear(); expiry.clear()
+process.env.ADMIN_USERS = JSON.stringify([
+  { username: 'miguel', name: 'Miguel', password: hashPassword(PASSWORD) },
+  { username: 'ana', name: 'Ana', password: hashPassword(PASSWORD), rol: 'administracion' },
+])
+for (let i = 0; i < 10; i++) {
+  await call(login, { method: 'POST', ip: `198.51.100.${i}`, body: { username: 'miguel', password: `mala${i}` } })
+}
+r = await call(login, { method: 'POST', ip: '198.51.100.200', body: { username: 'miguel', password: PASSWORD } })
+check('10 fallos contra una cuenta, aunque sea desde IP distintas, la bloquean → 429',
+  r.statusCode === 429 && /esta cuenta/.test(r.body?.error || ''), `${r.statusCode} ${JSON.stringify(r.body)}`)
+check('y no entra ni con la contraseña buena', !String(r.getHeader('set-cookie') || '').includes('tqm_admin='))
+r = await call(login, { method: 'POST', ip: '198.51.100.200', body: { username: 'ana', password: PASSWORD } })
+check('otra cuenta desde la misma IP entra sin problema', r.statusCode === 200, r.statusCode)
+for (let i = 0; i < 10; i++) {
+  await call(login, { method: 'POST', ip: `198.51.100.${50 + i}`, body: { username: 'nadie', password: 'x' } })
+}
+r = await call(login, { method: 'POST', ip: '198.51.100.201', body: { username: 'nadie', password: 'x' } })
+check('un usuario que no existe se bloquea igual: no sirve para saber quién existe',
+  r.statusCode === 429 && /esta cuenta/.test(r.body?.error || ''), r.statusCode)
+
+store.clear(); expiry.clear()
+const IP_TRUCO = '192.0.2.77'
+for (let i = 0; i < 5; i++) {
+  await call(login, { method: 'POST', ip: IP_TRUCO, body: { username: 'ana', password: `mala${i}` } })
+}
+r = await call(login, { method: 'POST', ip: IP_TRUCO, body: { username: 'miguel', password: PASSWORD } })
+check('entrar bien con otra cuenta funciona', r.statusCode === 200, r.statusCode)
+check('pero no borra los fallos de la IP', (await leerIntentos(`login:ip:${IP_TRUCO}`)).count === 5,
+  (await leerIntentos(`login:ip:${IP_TRUCO}`)).count)
+for (let i = 0; i < 15; i++) {
+  await call(login, { method: 'POST', ip: IP_TRUCO, body: { username: `otra${i}`, password: 'x' } })
+}
+r = await call(login, { method: 'POST', ip: IP_TRUCO, body: { username: 'miguel', password: PASSWORD } })
+check('con 20 fallos desde la IP se frena la IP entera → 429', r.statusCode === 429 && !/esta cuenta/.test(r.body?.error || ''), r.statusCode)
+
+// En el portal, lo mismo.
+store.clear(); expiry.clear()
+for (let i = 0; i < 10; i++) {
+  await call(cuenta, { method: 'POST', ip: `198.51.100.${100 + i}`, body: { accion: 'entrar', email: 'nadie@ejemplo.test', password: 'mala-contrasena' } })
+}
+r = await call(cuenta, { method: 'POST', ip: '198.51.100.150', body: { accion: 'entrar', email: 'nadie@ejemplo.test', password: 'mala-contrasena' } })
+check('portal: 10 fallos contra una cuenta la bloquean → 429', r.statusCode === 429 && /esta cuenta/.test(r.body?.error || ''), r.statusCode)
+check('y se ofrece «He olvidado la contraseña»', /olvidado la contraseña/.test(r.body?.error || ''), r.body?.error)
+r = await call(cuenta, { method: 'POST', ip: '198.51.100.150', body: { accion: 'olvide', email: 'nadie@ejemplo.test' } })
+check('«He olvidado la contraseña» sigue funcionando', r.statusCode === 200, r.statusCode)
+
+// ─── 18. Cerrar todas las sesiones del panel ────────────────────────────────
+store.clear(); expiry.clear()
+process.env.ADMIN_USERS = JSON.stringify([{ username: 'miguel', name: 'Miguel', password: hashPassword(PASSWORD) }])
+const sesionA = cookieFrom(await call(login, { method: 'POST', body: { username: 'miguel', password: PASSWORD } }))
+const sesionB = cookieFrom(await call(login, { method: 'POST', ip: '192.0.2.1', body: { username: 'miguel', password: PASSWORD } }))
+r = await call(session, { method: 'GET', cookie: sesionA })
+check('entrar dos veces con la misma contraseña no cierra la otra sesión', r.statusCode === 200, r.statusCode)
+
+const NUEVA = 'otra-contrasena-larga-de-prueba-2026'
+process.env.ADMIN_USERS = JSON.stringify([{ username: 'miguel', name: 'Miguel', password: hashPassword(NUEVA) }])
+r = await call(login, { method: 'POST', ip: '192.0.2.2', body: { username: 'miguel', password: NUEVA } })
+const sesionC = cookieFrom(r)
+check('se entra con la contraseña nueva', r.statusCode === 200, r.statusCode)
+r = await call(session, { method: 'GET', cookie: sesionA })
+check('y las sesiones abiertas con la anterior se cierran', r.statusCode === 401, r.statusCode)
+r = await call(session, { method: 'GET', cookie: sesionB })
+check('todas', r.statusCode === 401, r.statusCode)
+r = await call(session, { method: 'GET', cookie: sesionC })
+check('la nueva sigue viva', r.statusCode === 200, r.statusCode)
+
+const sesionD = cookieFrom(await call(login, { method: 'POST', ip: '192.0.2.3', body: { username: 'miguel', password: NUEVA } }))
+r = await call(logout, { method: 'POST', cookie: sesionC, body: { todas: true } })
+check('«Cerrar todas mis sesiones» → 200', r.statusCode === 200 && r.body?.todas === true, JSON.stringify(r.body))
+r = await call(session, { method: 'GET', cookie: sesionD })
+check('cierra también la abierta en otro navegador', r.statusCode === 401, r.statusCode)
+r = await call(session, { method: 'GET', cookie: sesionC })
+check('y la propia', r.statusCode === 401, r.statusCode)
+r = await call(login, { method: 'POST', ip: '192.0.2.4', body: { username: 'miguel', password: NUEVA } })
+check('después se puede volver a entrar', r.statusCode === 200, r.statusCode)
+
+// ─── 19. Cookies y tamaño ───────────────────────────────────────────────────
+r = await call(session, { method: 'GET', cookie: `ajena=%E0%A4%A; ${cookieFrom(r)}` })
+check('una cookie ajena mal codificada no tumba la petición', r.statusCode === 200, r.statusCode)
+
+// ─── 20. Formulario de contacto de la web y «Mensajes» del panel ────────────
+store.clear(); expiry.clear()
+process.env.ADMIN_USERS = JSON.stringify([
+  { username: 'miguel', name: 'Miguel', password: hashPassword(PASSWORD) },
+  { username: 'ana', name: 'Ana', password: hashPassword(PASSWORD), rol: 'administracion' },
+])
+const contacto = (extra = {}) => ({
+  accion: 'contacto', nombre: 'Persona de Prueba', empresa: 'Joyería Ejemplo',
+  telefono: '922 000 000', email: 'Prueba@Ejemplo.test', mensaje: 'Tengo unos 200 g\nde oro de 18k.',
+  destino: 'contabilidad@tequierometales.com', privacidad: true, web: '', ...extra,
+})
+
+r = await call(cuenta, { method: 'POST', ip: '198.51.100.20', body: contacto({ privacidad: false }) })
+check('contacto sin aceptar la privacidad → 422', r.statusCode === 422 && r.body?.details?.some(d => /privacidad/.test(d)), JSON.stringify(r.body))
+r = await call(cuenta, { method: 'POST', ip: '198.51.100.20', body: contacto({ privacidad: 'true' }) })
+check('la privacidad tiene que ser un sí de verdad, no un texto', r.statusCode === 422, r.statusCode)
+r = await call(cuenta, { method: 'POST', ip: '198.51.100.20', body: contacto({ destino: 'alguien@ajeno.test' }) })
+check('contacto a un buzón que no es de la web → 422', r.statusCode === 422 && r.body?.details?.includes('Destino no válido'), JSON.stringify(r.body))
+r = await call(cuenta, { method: 'POST', ip: '198.51.100.20', body: contacto({ telefono: 'llámame', email: 'no-es-correo', nombre: 'A' }) })
+check('teléfono, correo y nombre se revisan', r.statusCode === 422 && r.body?.details?.length === 3, JSON.stringify(r.body))
+r = await call(cuenta, { method: 'POST', ip: '198.51.100.20', body: contacto(), origin: 'https://otra-web.test' })
+check('contacto desde otra web → 403', r.statusCode === 403, r.statusCode)
+
+r = await call(cuenta, { method: 'POST', ip: '198.51.100.21', body: contacto({ web: 'https://spam.test' }) })
+check('el campo trampa relleno responde como si nada', r.statusCode === 200 && r.body?.ok === true, JSON.stringify(r.body))
+check('pero no guarda nada', !store.has('tqm:mensajes:lista'), [...store.keys()].join(','))
+
+r = await call(cuenta, { method: 'POST', ip: '198.51.100.22', body: contacto() })
+check('contacto válido → 200', r.statusCode === 200 && r.body?.ok === true, JSON.stringify(r.body))
+const claveMensaje = [...store.keys()].find(k => /^tqm:mensaje:msg_/.test(k))
+check('el mensaje se guarda', Boolean(claveMensaje), [...store.keys()].join(','))
+const ttlMensaje = (expiry.get(claveMensaje) - Date.now()) / 86400000
+check('y caduca solo a los 6 meses', ttlMensaje > 182 && ttlMensaje <= 183, ttlMensaje)
+const guardado = JSON.parse(store.get(claveMensaje))
+check('con el correo en minúsculas y la privacidad aceptada', guardado.email === 'prueba@ejemplo.test' && guardado.privacidad?.version && guardado.privacidad?.ip === '198.51.100.22', JSON.stringify(guardado))
+check('sin proveedor de correo, queda apuntado que el correo no salió', guardado.correo?.enviado === false, JSON.stringify(guardado.correo))
+
+// El freno: 5 por hora desde la misma IP (los rechazados no cuentan).
+for (let i = 0; i < 4; i++) await call(cuenta, { method: 'POST', ip: '198.51.100.22', body: contacto() })
+r = await call(cuenta, { method: 'POST', ip: '198.51.100.22', body: contacto() })
+check('el sexto mensaje en una hora desde la misma IP → 429', r.statusCode === 429 && /llámanos/.test(r.body?.error || ''), JSON.stringify(r.body))
+r = await call(cuenta, { method: 'POST', ip: '198.51.100.23', body: contacto({ destino: 'herramientas@tequierometales.com', mensaje: '' }) })
+check('otra IP sí puede, y el mensaje puede ir vacío', r.statusCode === 200, r.statusCode)
+
+// El panel.
+r = await call(clientesAdmin, { method: 'GET', url: '?vista=mensajes' })
+check('los mensajes sin sesión → 401', r.statusCode === 401, r.statusCode)
+const cookieAna = cookieFrom(await call(login, { method: 'POST', body: { username: 'ana', password: PASSWORD } }))
+r = await call(clientesAdmin, { method: 'GET', cookie: cookieAna, url: '?vista=mensajes' })
+check('administración ve los mensajes', r.statusCode === 200 && r.body?.mensajes?.length === 6, JSON.stringify(r.body).slice(0, 200))
+check('6 pendientes y se conservan 183 días', r.body?.pendientes === 6 && r.body?.conservarDias === 183, JSON.stringify(r.body).slice(0, 200))
+const fechas = (r.body?.mensajes || []).map(m => new Date(m.creadoEn).getTime())
+check('del más reciente al más antiguo', fechas.every((t, i) => i === 0 || fechas[i - 1] >= t), fechas.join(','))
+check('la lista no lleva la IP ni el texto entero', !JSON.stringify(r.body).includes('198.51.100') && !('mensaje' in (r.body?.mensajes?.[0] || {})), JSON.stringify(r.body?.mensajes?.[0]))
+const idMensaje = r.body?.mensajes?.find(m => m.destino === 'contabilidad@tequierometales.com')?.id
+r = await call(clientesAdmin, { method: 'GET', cookie: cookieAna, url: '?vista=otra' })
+check('una vista que no existe → 400', r.statusCode === 400, r.statusCode)
+
+r = await call(clientesAdmin, { method: 'GET', cookie: cookieAna, url: `?mensaje=${idMensaje}` })
+check('se abre un mensaje con su texto', r.statusCode === 200 && r.body?.mensaje?.mensaje === 'Tengo unos 200 g\nde oro de 18k.', JSON.stringify(r.body))
+check('la privacidad se ve sin la IP', r.body?.mensaje?.privacidad?.aceptadoEn && !('ip' in r.body.mensaje.privacidad), JSON.stringify(r.body?.mensaje?.privacidad))
+r = await call(clientesAdmin, { method: 'GET', cookie: cookieAna, url: '?mensaje=msg_noexiste' })
+check('un mensaje que no está → 404', r.statusCode === 404, r.statusCode)
+
+const ttlAntes = expiry.get(`tqm:mensaje:${idMensaje}`)
+r = await call(clientesAdmin, { method: 'PUT', cookie: cookieAna, body: { accion: 'mensaje', id: idMensaje, atendido: 'si' } })
+check('marcar sin decir sí o no → 422', r.statusCode === 422, r.statusCode)
+r = await call(clientesAdmin, { method: 'PUT', cookie: cookieAna, body: { accion: 'mensaje', id: idMensaje, atendido: true }, origin: null })
+check('marcar sin Origin → 403', r.statusCode === 403, r.statusCode)
+r = await call(clientesAdmin, { method: 'PUT', cookie: cookieAna, body: { accion: 'mensaje', id: idMensaje, atendido: true } })
+check('marcar como atendido → 200', r.statusCode === 200 && r.body?.mensaje?.atendido === true && r.body?.mensaje?.atendidoPor === 'ana', JSON.stringify(r.body))
+check('marcarlo no le alarga la vida', Math.abs(expiry.get(`tqm:mensaje:${idMensaje}`) - ttlAntes) < 5000, expiry.get(`tqm:mensaje:${idMensaje}`) - ttlAntes)
+r = await call(clientesAdmin, { method: 'GET', cookie: cookieAna, url: '?vista=mensajes' })
+check('y la lista baja a 5 pendientes', r.body?.pendientes === 5 && r.body?.mensajes?.find(m => m.id === idMensaje)?.atendido === true, JSON.stringify(r.body).slice(0, 200))
+
+const cookieMiguel = cookieFrom(await call(login, { method: 'POST', body: { username: 'miguel', password: PASSWORD } }))
+r = await call(clientesAdmin, { method: 'PUT', cookie: cookieMiguel, body: { accion: 'mensaje', id: idMensaje, atendido: false } })
+check('el gerente también lo ve y lo devuelve a pendiente', r.statusCode === 200 && r.body?.mensaje?.atendido === false && r.body?.mensaje?.atendidoPor === null, JSON.stringify(r.body))
+r = await call(clientesAdmin, { method: 'PUT', cookie: cookieMiguel, body: { accion: 'mensaje', id: 'msg_noexiste', atendido: true } })
+check('marcar uno que no está → 404', r.statusCode === 404, r.statusCode)
+
+// Lo caducado desaparece de la lista aunque la lista siga.
+const lista = JSON.parse(store.get('tqm:mensajes:lista'))
+lista[0].creadoEn = new Date(Date.now() - 184 * 86400000).toISOString()
+store.set('tqm:mensajes:lista', JSON.stringify(lista))
+r = await call(clientesAdmin, { method: 'GET', cookie: cookieMiguel, url: '?vista=mensajes' })
+check('un mensaje de hace más de 6 meses ya no sale', r.body?.mensajes?.length === 5, r.body?.mensajes?.length)
+
+// ─── 21. Los enlaces de los correos no salen de la petición (SEC-11) ────────
+// Una petición con la dirección falseada (Host y Origin de otra web, que
+// cuadran entre sí) pide recuperar la clave de una tienda. El correo tiene que
+// salir con el enlace en la dirección oficial. Resend se simula: no sale nada.
+store.clear(); expiry.clear()
+const fetchSinCorreo = globalThis.fetch
+const correosEnviados = []
+globalThis.fetch = async (url, opciones) => {
+  if (String(url).startsWith('https://api.resend.com/')) {
+    correosEnviados.push(JSON.parse(opciones.body))
+    return new Response(JSON.stringify({ id: 'correo-de-prueba' }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+  }
+  return fetchSinCorreo(url, opciones)
+}
+process.env.RESEND_API_KEY = 're_prueba_sintetica'
+process.env.CORREO_DESDE = 'Pruebas <avisos@example.test>'
+r = await call(cuenta, { method: 'POST', body: { accion: 'demo', email: 'tienda-sec11@example.test', password: 'Ejemplo-sintetico-2026' } })
+check('hay una tienda de prueba', r.statusCode === 200, JSON.stringify(r.body))
+process.env.VERCEL_ENV = 'production'
+r = await call(cuenta, {
+  method: 'POST', host: 'web-falsa.example', origin: 'https://web-falsa.example', ip: '198.51.100.60',
+  body: { accion: 'olvide', email: 'tienda-sec11@example.test' },
+})
+check('pedir la clave con la dirección falseada responde como siempre', r.statusCode === 200, r.statusCode)
+const enlaceClave = String(correosEnviados.at(-1)?.text || '').match(/https?:\/\/\S+\/portal\/\?clave=\S+/)?.[0] || ''
+check('el correo sale', correosEnviados.length === 1, correosEnviados.length)
+check('con el enlace en la dirección oficial', enlaceClave.startsWith('https://www.tequierometales.es/portal/?clave='), enlaceClave)
+check('y sin rastro de la dirección falseada', !JSON.stringify(correosEnviados).includes('web-falsa.example'), JSON.stringify(correosEnviados).slice(0, 200))
+delete process.env.VERCEL_ENV
+delete process.env.RESEND_API_KEY
+delete process.env.CORREO_DESDE
+globalThis.fetch = fetchSinCorreo
 
 server.close()
 console.log(fails === 0 ? '\nTodas las comprobaciones de extremo a extremo pasan.' : `\n${fails} COMPROBACIONES FALLIDAS`)
