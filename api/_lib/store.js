@@ -385,8 +385,11 @@ export async function bumpRate(bucket, windowSeconds) {
   try {
     const r = redis()
     const key = K.rate(bucket)
+    // El contador nace ya con su caducidad, en un solo paso: antes se sumaba y
+    // después se ponía la caducidad, y si algo fallaba entre medias el
+    // contador se quedaba para siempre.
+    await r.set(key, 0, { nx: true, ex: windowSeconds })
     const count = await r.incr(key)
-    if (count === 1) await r.expire(key, windowSeconds)
     const ttl = await r.ttl(key)
     return { count, ttl: ttl > 0 ? ttl : windowSeconds }
   } catch (err) {

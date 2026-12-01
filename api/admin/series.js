@@ -1,5 +1,5 @@
 import { json, methodNotAllowed } from '../_lib/http.js'
-import { requireSession } from '../_lib/auth.js'
+import { requireGerente } from '../_lib/auth.js'
 import { getSeries } from '../_lib/store.js'
 import { validarFecha, mediaDelDia, rellenarDias } from '../_lib/precios-dia.js'
 
@@ -29,7 +29,7 @@ function thin(samples, max) {
 export default async function handler(req, res) {
   if (req.method !== 'GET') return methodNotAllowed(res, ['GET'])
 
-  const session = await requireSession(req, res)
+  const session = await requireGerente(req, res)
   if (!session) return
 
   const url = new URL(req.url, 'http://localhost')

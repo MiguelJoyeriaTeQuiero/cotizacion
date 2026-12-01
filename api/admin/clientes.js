@@ -2,15 +2,22 @@ import { Readable } from 'node:stream'
 import { json, methodNotAllowed, readJson, isSameOrigin } from '../_lib/http.js'
 import { requireSession } from '../_lib/auth.js'
 import {
-  getCliente, listarClientes, decidirCliente, guardarCliente, crearCodigoClave, ESTADOS,
+  getCliente, listarClientes, decidirCliente, actualizarCliente, crearCodigoClave, ESTADOS, limitesVigentes,
+  ErrorCliente,
 } from '../_lib/clientes.js'
 import { leerDocumento } from '../_lib/documentos.js'
+import { listarMensajes, getMensaje, actualizarMensaje, ErrorMensaje, CONSERVAR_DIAS } from '../_lib/mensajes.js'
 
 // Clientes, desde el lado de TQM: la cola de altas por revisar, el expediente
 // completo, sus documentos y la decisión.
 //
 // Todo esto exige sesión del panel. Un cliente del portal no llega aquí ni por
 // equivocación: son cookies y almacenes distintos.
+//
+// También van aquí los mensajes del formulario de contacto de la web
+// (?vista=mensajes, ?mensaje=ID y PUT con accion=mensaje): son contactos de
+// posibles clientes, los ven los mismos papeles, y el proyecto está en el tope
+// de funciones del plan de Vercel.
 
 const ACCIONES = {
   aprobar: 'aprobado',
@@ -29,25 +36,36 @@ function nombreSeguro(nombre) {
 }
 
 function sinSecretos(cliente) {
-  const { password, ...resto } = cliente
+  // Ni la contraseña ni la huella del último código de recuperación salen.
+  const { password: _p, ultimoCodigo: _u, ...resto } = cliente
   return resto
 }
 
 function limitesValidos(input) {
   if (!input || typeof input !== 'object') return null
+  // La reserva de precio ya no se limita en minutos: si llega, se ignora.
   const porCierre = Number(input.porCierre)
-  const reservaMinutos = Number(input.reservaMinutos)
   const out = {}
   if (Number.isFinite(porCierre) && porCierre >= 0 && porCierre <= 1000000) {
     out.porCierre = Math.round(porCierre)
   }
-  if (Number.isFinite(reservaMinutos) && reservaMinutos >= 5 && reservaMinutos <= 1440) {
-    out.reservaMinutos = Math.round(reservaMinutos)
-  }
   return Object.keys(out).length ? out : null
 }
 
+// Un cambio de ficha que ya no vale con la ficha al día (ErrorCliente), o una
+// ficha que otra petición está guardando en ese instante (turno ocupado), se
+// devuelven tal cual en vez de como un error 500.
 export default async function handler(req, res) {
+  try {
+    return await manejar(req, res)
+  } catch (err) {
+    if (err instanceof ErrorCliente || err instanceof ErrorMensaje) return json(res, err.status, { error: err.message })
+    if (err?.code === 'OCUPADO') return json(res, 409, { error: err.message, codigo: 'ocupado' })
+    throw err
+  }
+}
+
+async function manejar(req, res) {
   const session = await requireSession(req, res)
   if (!session) return
 
@@ -57,12 +75,34 @@ export default async function handler(req, res) {
     const id = url.searchParams.get('id')
     const docId = url.searchParams.get('doc')
 
+    // ── Mensajes del formulario de contacto ──────────────────────────────────
+    const vista = url.searchParams.get('vista')
+    if (vista === 'mensajes') {
+      const mensajes = await listarMensajes()
+      return json(res, 200, {
+        mensajes,
+        pendientes: mensajes.filter(m => !m.atendido).length,
+        conservarDias: CONSERVAR_DIAS,
+      })
+    }
+    if (vista) return json(res, 400, { error: 'Vista no reconocida' })
+
+    const mensajeId = url.searchParams.get('mensaje')
+    if (mensajeId) {
+      const mensaje = await getMensaje(mensajeId)
+      if (!mensaje) return json(res, 404, { error: 'Ese mensaje ya no está: puede que haya caducado' })
+      // La IP con la que se aceptó la privacidad es prueba del consentimiento,
+      // no algo que haga falta ver para contestar.
+      const { privacidad, ...resto } = mensaje
+      return json(res, 200, { mensaje: { ...resto, privacidad: privacidad ? { version: privacidad.version, aceptadoEn: privacidad.aceptadoEn } : null } })
+    }
+
     if (id && docId) {
       const cliente = await getCliente(id)
       const doc = (cliente?.documentos || []).find(d => d.id === docId)
       if (!doc) return json(res, 404, { error: 'Documento no encontrado' })
 
-      const contenido = await leerDocumento(doc)
+      const contenido = await leerDocumento(doc, cliente.id)
       if (!contenido) return json(res, 404, { error: 'El archivo ya no está disponible' })
 
       res.statusCode = 200
@@ -102,6 +142,19 @@ export default async function handler(req, res) {
     return json(res, 400, { error: 'Petición no válida' })
   }
 
+  // ─── Marcar un mensaje de la web como atendido (o devolverlo a pendiente) ──
+  if (body.accion === 'mensaje') {
+    if (typeof body.atendido !== 'boolean') return json(res, 422, { error: 'Falta decir si está atendido' })
+    const siguiente = await actualizarMensaje(String(body.id || ''), (m) => ({
+      ...m,
+      atendido: body.atendido,
+      atendidoEn: body.atendido ? new Date().toISOString() : null,
+      atendidoPor: body.atendido ? session.username : null,
+    }))
+    const { privacidad, ...resto } = siguiente
+    return json(res, 200, { mensaje: { ...resto, privacidad: privacidad ? { version: privacidad.version, aceptadoEn: privacidad.aceptadoEn } : null } })
+  }
+
   const cliente = await getCliente(String(body.id || ''))
   if (!cliente) return json(res, 404, { error: 'Cliente no encontrado' })
 
@@ -125,7 +178,9 @@ export default async function handler(req, res) {
   // Cambiar solo los límites de la ficha, sin tocar el estado.
   if (accion === 'limites') {
     if (!limites) return json(res, 422, { error: 'Los límites no son válidos' })
-    const siguiente = await guardarCliente({ ...cliente, limites: { ...cliente.limites, ...limites } })
+    const siguiente = await actualizarCliente(cliente.id, (actual) => ({
+      ...actual, limites: { ...limitesVigentes(actual.limites), ...limites },
+    }))
     return json(res, 200, { cliente: sinSecretos(siguiente) })
   }
 

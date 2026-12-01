@@ -20,7 +20,18 @@ export function methodNotAllowed(res, allowed) {
  * cuerpo enorme no consuma memoria de la función.
  */
 export async function readJson(req, maxBytes = 64 * 1024) {
-  if (req.body && typeof req.body === 'object' && !Buffer.isBuffer(req.body)) return req.body
+  // Si Vercel ya lo ha leído, el límite se comprueba igual: si no, el de cada
+  // endpoint quedaba en nada y solo valía el de la plataforma (4,5 MB).
+  if (req.body && typeof req.body === 'object' && !Buffer.isBuffer(req.body)) {
+    let size = Infinity
+    try { size = Buffer.byteLength(JSON.stringify(req.body), 'utf8') } catch { /* no se puede medir */ }
+    if (size > maxBytes) {
+      const err = new Error('Cuerpo de la petición demasiado grande')
+      err.code = 'BODY_TOO_LARGE'
+      throw err
+    }
+    return req.body
+  }
   const chunks = []
   let size = 0
   for await (const chunk of req) {
@@ -44,6 +55,31 @@ export async function readJson(req, maxBytes = 64 * 1024) {
 
 function requestHost(req) {
   return req.headers['x-forwarded-host'] || req.headers.host || ''
+}
+
+// ─── La dirección de los enlaces que salen por correo ───────────────────────
+//
+// El enlace de recuperación de contraseña y los de los correos de un cierre
+// llevan la dirección de la web. Antes se copiaba de la propia petición
+// (Origin o Host), y una petición con la dirección falseada habría podido
+// mandar a una tienda un correo auténtico con el enlace apuntando a otra web
+// (auditoría, SEC-11). Ahora nunca sale de la petición:
+//
+//   · APP_ORIGIN, si está puesta (por ejemplo, para cambiar de dominio);
+//   · en producción, la dirección oficial;
+//   · en una copia de prueba de Vercel, la suya: VERCEL_URL la pone Vercel,
+//     no quien hace la petición;
+//   · en el propio ordenador, localhost:3000.
+
+export const ORIGEN_OFICIAL = 'https://www.tequierometales.es'
+
+export function origenPublico(env = process.env) {
+  const fijado = String(env.APP_ORIGIN || '').trim().replace(/\/+$/, '')
+  if (/^https?:\/\/[a-z0-9.-]+(:\d+)?$/i.test(fijado)) return fijado
+  if (env.VERCEL_ENV === 'production') return ORIGEN_OFICIAL
+  const vercel = String(env.VERCEL_URL || '').trim()
+  if (/^[a-z0-9.-]+$/i.test(vercel)) return `https://${vercel}`
+  return 'http://localhost:3000'
 }
 
 /**
@@ -78,7 +114,15 @@ export function parseCookies(req) {
     if (idx < 0) continue
     const name = part.slice(0, idx).trim()
     if (!name) continue
-    out[name] = decodeURIComponent(part.slice(idx + 1).trim())
+    const valor = part.slice(idx + 1).trim()
+    // Una cookie mal codificada —muchas veces de otro proyecto en el mismo
+    // dominio, como pasa en localhost— no puede tumbar la petición: se queda
+    // tal cual y se sigue con las demás.
+    try {
+      out[name] = decodeURIComponent(valor)
+    } catch {
+      out[name] = valor
+    }
   }
   return out
 }

@@ -1,5 +1,5 @@
-import { randomToken, sha256 } from './crypto.js'
-import { putSession, readSessionRecord, touchSession, deleteSession } from './store.js'
+import { randomToken, sha256, hashPassword, verifyPassword } from './crypto.js'
+import { putSession, readSessionRecord, touchSession, deleteSession, redis } from './store.js'
 import { json, parseCookies, serializeCookie, clientIp } from './http.js'
 
 export const COOKIE_NAME = 'tqm_admin'
@@ -25,22 +25,43 @@ const IDLE_TTL = 45 * 60
  *
  *      [{"username":"miguel","name":"Miguel","password":"..."}]
  *
+ * Cada cuenta tiene un papel (`rol`). Sin indicarlo es `gerente`, que lo ve
+ * todo. `administracion` atiende el día a día: solo los cierres y los clientes;
+ * ni ve ni toca las fórmulas, el simulador, los escenarios, el historial, la
+ * evolución ni las opciones. Un papel desconocido no da acceso: la cuenta se
+ * descarta.
+ *
+ *      [{"username":"ana","name":"Ana","password":"...","rol":"administracion"}]
+ *
+ * ADMIN_USER es, por historia, la cuenta del gerente. Para no tener que pasar a
+ * JSON solo por esto, la de administración también se puede dar con
+ * ADMINISTRACION_USER y ADMINISTRACION_PASSWORD (y ADMINISTRACION_NAME), junto a
+ * cualquiera de los dos modos.
+ *
  * Sin nada configurado y ejecutando en el propio ordenador se activa una cuenta
- * de desarrollo (admin / admin) para poder abrir el panel. En Vercel ese atajo
- * nunca se aplica: sin variables no hay acceso.
+ * de desarrollo (admin / admin, gerente) para poder abrir el panel. En Vercel
+ * ese atajo nunca se aplica: sin variables no hay acceso.
  */
-const DEV_USER = { username: 'admin', name: 'Administrador', password: 'admin' }
+export const ROLES = ['gerente', 'administracion']
+
+const DEV_USER = { username: 'admin', name: 'Gerente', password: 'admin' }
 const isLocalDev = !process.env.VERCEL && process.env.NODE_ENV !== 'production'
 
 function normalize(user) {
+  const rol = user.rol ?? 'gerente'
+  if (!ROLES.includes(rol)) {
+    console.error(`[auth] La cuenta «${String(user.username).trim()}» tiene un rol desconocido: no tendrá acceso`)
+    return null
+  }
   return {
     username: String(user.username).trim().toLowerCase(),
     name: typeof user.name === 'string' && user.name.trim() ? user.name.trim() : String(user.username).trim(),
     password: String(user.password),
+    rol,
   }
 }
 
-export function getUsers() {
+function cuentasConfiguradas() {
   const simpleUser = String(process.env.ADMIN_USER ?? '').trim()
   const simplePassword = String(process.env.ADMIN_PASSWORD ?? '')
   if (simpleUser && simplePassword) {
@@ -52,23 +73,45 @@ export function getUsers() {
   }
 
   const raw = process.env.ADMIN_USERS
-  if (raw) {
-    let parsed
-    try {
-      parsed = JSON.parse(raw)
-    } catch {
-      console.error('[auth] ADMIN_USERS no es un JSON válido')
-      return []
-    }
-    if (!Array.isArray(parsed)) {
-      console.error('[auth] ADMIN_USERS debe ser un array')
-      return []
-    }
-    const users = parsed
-      .filter(u => u && typeof u.username === 'string' && typeof u.password === 'string' && u.password)
-      .map(normalize)
-    if (users.length) return users
+  if (!raw) return []
+  let parsed
+  try {
+    parsed = JSON.parse(raw)
+  } catch {
+    console.error('[auth] ADMIN_USERS no es un JSON válido')
+    return []
   }
+  if (!Array.isArray(parsed)) {
+    console.error('[auth] ADMIN_USERS debe ser un array')
+    return []
+  }
+  return parsed
+    .filter(u => u && typeof u.username === 'string' && typeof u.password === 'string' && u.password)
+    .map(normalize)
+    .filter(Boolean)
+}
+
+function cuentaAdministracion() {
+  const username = String(process.env.ADMINISTRACION_USER ?? '').trim()
+  const password = String(process.env.ADMINISTRACION_PASSWORD ?? '')
+  if (!username || !password) return null
+  return normalize({ username, name: process.env.ADMINISTRACION_NAME, password, rol: 'administracion' })
+}
+
+export function getUsers() {
+  const users = cuentasConfiguradas()
+
+  // Si coincide con una cuenta ya definida se ignora: un mismo usuario no puede
+  // tener dos contraseñas ni dos papeles.
+  const administracion = cuentaAdministracion()
+  if (administracion) {
+    if (users.some(u => u.username === administracion.username)) {
+      console.error('[auth] ADMINISTRACION_USER coincide con otra cuenta del panel: se ignora')
+    } else {
+      users.push(administracion)
+    }
+  }
+  if (users.length) return users
 
   if (isLocalDev) {
     console.warn(
@@ -86,6 +129,57 @@ export function findUser(username) {
   return getUsers().find(u => u.username === target) || null
 }
 
+// ─── Cerrar todas las sesiones de una cuenta ──────────────────────────────────
+//
+// Cada cuenta tiene una «generación»: un número en Redis que cada sesión apunta
+// al abrirse. Subirlo deja sin valor todas las sesiones abiertas de esa cuenta
+// en su siguiente petición. Sube en dos casos:
+//
+//   · al pulsar «Cerrar todas mis sesiones»;
+//   · la primera vez que se entra con una contraseña distinta de la de la vez
+//     anterior. Las contraseñas del panel viven en las variables de Vercel:
+//     cambiarla es cambiar la variable y volver a publicar, y en cuanto alguien
+//     entra con la nueva, lo que siguiera abierto con la vieja se cierra.
+//
+// Para saber si la contraseña ha cambiado se guarda su huella scrypt, lenta y
+// con sal (la misma que usa ADMIN_USERS), nunca la contraseña.
+
+const KA = {
+  generacion: (username) => `tqm:admin:generacion:${username}`,
+  huella: (username) => `tqm:admin:huella:${username}`,
+}
+
+async function generacionDe(username) {
+  try {
+    return Number(await redis().get(KA.generacion(username))) || 0
+  } catch {
+    return 0
+  }
+}
+
+/** Deja sin valor todas las sesiones abiertas de esa cuenta. */
+export async function cerrarTodasLasSesiones(username) {
+  return redis().incr(KA.generacion(username))
+}
+
+/**
+ * Tras comprobar la contraseña al entrar: si no es la misma que la última vez,
+ * se cierran las sesiones anteriores de esa cuenta. Devuelve true si las cerró.
+ * Nunca lanza: si falla, se entra igual.
+ */
+export async function revisarCambioDeClave(username, password) {
+  try {
+    const anterior = await redis().get(KA.huella(username))
+    if (typeof anterior === 'string' && verifyPassword(password, anterior)) return false
+    if (typeof anterior === 'string') await cerrarTodasLasSesiones(username)
+    await redis().set(KA.huella(username), hashPassword(password))
+    return typeof anterior === 'string'
+  } catch (err) {
+    console.warn('[auth] revisarCambioDeClave →', err.message)
+    return false
+  }
+}
+
 export async function startSession(res, user, req) {
   const token = randomToken(32)
   const record = {
@@ -95,6 +189,7 @@ export async function startSession(res, user, req) {
     ua: String(req.headers['user-agent'] || '').slice(0, 180),
     createdAt: Date.now(),
     expiresAt: Date.now() + ABSOLUTE_TTL * 1000,
+    generacion: await generacionDe(user.username),
   }
   await putSession(sha256(token), record, IDLE_TTL)
   res.setHeader('Set-Cookie', serializeCookie(COOKIE_NAME, token, { maxAge: ABSOLUTE_TTL }))
@@ -124,7 +219,15 @@ export async function readSession(req) {
     await deleteSession(hash)
     return null
   }
-  if (!findUser(record.username)) {
+  const user = findUser(record.username)
+  if (!user) {
+    await deleteSession(hash)
+    return null
+  }
+  // Una sesión de una generación anterior se cerró con «Cerrar todas mis
+  // sesiones» o al entrar con una contraseña nueva. Las de antes de que
+  // existiera la generación cuentan como la 0.
+  if ((Number(record.generacion) || 0) !== (await generacionDe(record.username))) {
     await deleteSession(hash)
     return null
   }
@@ -132,7 +235,9 @@ export async function readSession(req) {
   // Renueva la ventana de inactividad sin pasarse de la caducidad absoluta.
   const remaining = Math.floor((record.expiresAt - Date.now()) / 1000)
   await touchSession(hash, Math.min(IDLE_TTL, Math.max(remaining, 1)))
-  return record
+  // El papel se lee de la configuración en cada petición, no de la sesión: si
+  // se le cambia a alguien, vale desde su siguiente clic.
+  return { ...record, rol: user.rol }
 }
 
 /**
@@ -144,6 +249,22 @@ export async function requireSession(req, res) {
   if (!session) {
     res.setHeader('Set-Cookie', serializeCookie(COOKIE_NAME, '', { maxAge: 0 }))
     json(res, 401, { error: 'Sesión no válida o caducada' })
+    return null
+  }
+  return session
+}
+
+/**
+ * Lo mismo, solo para el gerente: las fórmulas y todo lo que sale de ellas
+ * (historial, escenarios, evolución). La cuenta de administración recibe 403.
+ * Esta es la barrera de verdad; que el panel no le enseñe esas secciones es
+ * comodidad.
+ */
+export async function requireGerente(req, res) {
+  const session = await requireSession(req, res)
+  if (!session) return null
+  if (session.rol !== 'gerente') {
+    json(res, 403, { error: 'Esta parte del panel es solo del gerente' })
     return null
   }
   return session

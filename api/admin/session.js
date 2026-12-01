@@ -9,6 +9,6 @@ export default async function handler(req, res) {
   if (!session) return
 
   return json(res, 200, {
-    user: { username: session.username, name: session.name },
+    user: { username: session.username, name: session.name, rol: session.rol },
   })
 }

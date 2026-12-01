@@ -1,5 +1,5 @@
 import { json, methodNotAllowed, readJson, isSameOrigin } from '../_lib/http.js'
-import { requireSession } from '../_lib/auth.js'
+import { requireGerente } from '../_lib/auth.js'
 import { getScenarios, putScenario, deleteScenario, hasStorage, SCENARIOS_MAX } from '../_lib/store.js'
 import { validateFormulas } from '../_lib/validate.js'
 
@@ -25,7 +25,7 @@ function cleanName(input) {
 }
 
 export default async function handler(req, res) {
-  const session = await requireSession(req, res)
+  const session = await requireGerente(req, res)
   if (!session) return
 
   if (req.method === 'GET') {

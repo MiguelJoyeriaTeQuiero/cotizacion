@@ -8,8 +8,15 @@
 // mundos distintos y no deben poder confundirse: una sesión de cliente nunca
 // puede valer para el panel de administración.
 
+//
+// Cada cambio de una ficha se hace con su turno puesto y sobre lo último
+// guardado (actualizarCliente), y la lista del panel también se escribe por
+// turnos. Sin eso, dos escrituras casi a la vez leían lo mismo y la segunda
+// pisaba a la primera: una aprobación, un documento o una alta entera.
+
 import { redis, hasStorage } from './store.js'
 import { randomToken, sha256, codigoLegible, normalizarCodigo } from './crypto.js'
+import { conTurno } from './turnos.js'
 
 const K = {
   cliente: (id) => `tqm:cliente:${id}`,
@@ -18,7 +25,23 @@ const K = {
   indice: 'tqm:clientes:indice',
   sesion: (hash) => `tqm:cliente:sesion:${hash}`,
   clave: (hash) => `tqm:cliente:clave:${hash}`,
+  turno: (id) => `tqm:clientes:turno:${id}`,
+  turnoLista: 'tqm:clientes:turno:lista',
 }
+
+/**
+ * Un error que el endpoint devuelve tal cual: código HTTP y texto para la
+ * pantalla. Lo lanzan los cambios de ficha cuando, con la ficha al día, lo que
+ * se pedía ya no vale (por ejemplo, la solicitud se aprobó entre medias).
+ */
+export class ErrorCliente extends Error {
+  constructor(status, mensaje) {
+    super(mensaje)
+    this.status = status
+  }
+}
+
+const OCUPADA = 'Esta ficha se está guardando ahora mismo. Espera unos segundos y vuelve a intentarlo.'
 
 // Lo que dura un código para volver a entrar. Corto a propósito: es la llave de
 // una cuenta, y una llave que anda por un buzón no puede valer para siempre.
@@ -35,12 +58,21 @@ export const ESTADOS = ['pendiente', 'documentacion', 'aprobado', 'rechazado']
 // Valores de partida al aprobar. Se ajustan cliente a cliente desde la ficha.
 export const LIMITES_DEFECTO = {
   // Por encima de esta cifra, la solicitud se mira con más calma (Fase 2).
+  // La reserva de precio no tiene límite de tiempo: vale hasta que TQM decide.
   porCierre: 5000,
-  // Minutos que aguanta el precio reservado de una solicitud de cierre.
-  reservaMinutos: 60,
 }
 
 export const MAX_DOCUMENTOS = 10
+
+/**
+ * Los límites que siguen vigentes. Las fichas antiguas llevan además
+ * `reservaMinutos`, de cuando la reserva de precio caducaba: ya no significa
+ * nada y no se enseña ni se vuelve a guardar.
+ */
+export function limitesVigentes(limites) {
+  const { reservaMinutos: _caducada, ...resto } = limites && typeof limites === 'object' ? limites : {}
+  return resto
+}
 
 function nuevoId() {
   return `cli_${randomToken(6).slice(0, 10)}`
@@ -111,19 +143,23 @@ function resumen(cliente) {
 }
 
 async function reindexar(cliente) {
-  const lista = await listarClientes()
-  const resto = lista.filter(x => x?.id !== cliente.id)
-  // Los más recientes primero: la cola de revisión se lee de arriba abajo.
-  const siguiente = [resumen(cliente), ...resto].sort(
-    (a, b) => new Date(b.creadoEn).getTime() - new Date(a.creadoEn).getTime()
-  )
-  await redis().set(K.indice, siguiente)
-  return siguiente
+  // La lista es una sola para todas las fichas: se escribe por turnos para que
+  // dos altas a la vez aparezcan las dos.
+  return conTurno(K.turnoLista, async () => {
+    const lista = await listarClientes()
+    const resto = lista.filter(x => x?.id !== cliente.id)
+    // Los más recientes primero: la cola de revisión se lee de arriba abajo.
+    const siguiente = [resumen(cliente), ...resto].sort(
+      (a, b) => new Date(b.creadoEn).getTime() - new Date(a.creadoEn).getTime()
+    )
+    await redis().set(K.indice, siguiente)
+    return siguiente
+  }, { espera: 5000, mensaje: OCUPADA })
 }
 
 // ─── Escritura ───────────────────────────────────────────────────────────────
 
-export async function crearCliente(datos, { passwordHash, ip, condicionesVersion }) {
+export async function crearCliente(datos, { passwordHash, ip, condicionesVersion, privacidadVersion = null }) {
   const ahora = new Date().toISOString()
   const cliente = {
     id: nuevoId(),
@@ -135,10 +171,16 @@ export async function crearCliente(datos, { passwordHash, ip, condicionesVersion
     empresa: datos.empresa,
     contacto: datos.contacto,
     titular: datos.titular,
+    // Prevención del blanqueo: quién está detrás de la empresa y si hay algún
+    // cargo público. Los expedientes anteriores no lo traen; el panel los
+    // marca para pedirlo.
+    titularReal: datos.titularReal ?? null,
+    prp: datos.prp ?? null,
     cobro: datos.cobro,
     documentos: [],
     password: passwordHash,
     condiciones: { version: condicionesVersion, aceptadoEn: ahora, ip },
+    privacidad: privacidadVersion ? { version: privacidadVersion, aceptadoEn: ahora, ip } : null,
     limites: { ...LIMITES_DEFECTO },
     nota: null,
     historial: [{ at: ahora, por: 'cliente', accion: 'alta', nota: null }],
@@ -146,15 +188,23 @@ export async function crearCliente(datos, { passwordHash, ip, condicionesVersion
     actualizadoEn: ahora,
   }
 
+  // El correo y el CIF se reservan antes de crear nada, y solo si están
+  // libres: con dos altas a la vez con el mismo correo, entra una sola.
   const r = redis()
+  if ((await r.set(K.porEmail(cliente.contacto.email), cliente.id, { nx: true })) !== 'OK') {
+    throw new ErrorCliente(409, 'Ya hay una cuenta con ese correo. Entra con ella o usa otro.')
+  }
+  if ((await r.set(K.porCif(cliente.empresa.cif), cliente.id, { nx: true })) !== 'OK') {
+    await r.del(K.porEmail(cliente.contacto.email))
+    throw new ErrorCliente(409, 'Ya hay una solicitud con ese CIF. Si es tuya, entra con su correo.')
+  }
   await r.set(K.cliente(cliente.id), cliente)
-  await r.set(K.porEmail(cliente.contacto.email), cliente.id)
-  await r.set(K.porCif(cliente.empresa.cif), cliente.id)
   await reindexar(cliente)
   return cliente
 }
 
-export async function guardarCliente(cliente) {
+/** Escribe la ficha y la lista. Quien la llame ha de tener el turno de la ficha. */
+async function escribir(cliente) {
   const siguiente = { ...cliente, actualizadoEn: new Date().toISOString() }
   await redis().set(K.cliente(siguiente.id), siguiente)
   await reindexar(siguiente)
@@ -162,20 +212,45 @@ export async function guardarCliente(cliente) {
 }
 
 /**
+ * Cambia una ficha con su turno puesto: `cambio` recibe la ficha tal y como
+ * está guardada ahora y devuelve la nueva. Si lo pedido ya no vale con la
+ * ficha al día, `cambio` lanza un ErrorCliente.
+ */
+export async function actualizarCliente(id, cambio) {
+  return conTurno(K.turno(id), async () => {
+    const actual = await getCliente(id)
+    if (!actual) throw new ErrorCliente(404, 'Cliente no encontrado')
+    const siguiente = await cambio(actual)
+    return siguiente ? escribir(siguiente) : actual
+  }, { mensaje: OCUPADA })
+}
+
+/**
+ * Sobrescribe la ficha entera, con su turno. Para quien ya tiene la ficha
+ * completa que quiere dejar (pruebas, herramientas); los endpoints usan
+ * actualizarCliente, que parte siempre de lo último guardado.
+ */
+export async function guardarCliente(cliente) {
+  return conTurno(K.turno(cliente.id), () => escribir(cliente), { mensaje: OCUPADA })
+}
+
+/**
  * Decisión de TQM sobre un expediente. Queda registrada con autor y fecha: es
  * media documentación de cumplimiento y la otra media, saber a quién preguntar
  * dentro de seis meses.
  */
-export async function decidirCliente(cliente, { estado, nota, por, limites }) {
-  const ahora = new Date().toISOString()
-  const siguiente = {
-    ...cliente,
-    estado,
-    nota: nota || null,
-    limites: limites ? { ...cliente.limites, ...limites } : cliente.limites,
-    historial: [{ at: ahora, por, accion: estado, nota: nota || null }, ...(cliente.historial || [])].slice(0, 50),
-  }
-  return guardarCliente(siguiente)
+export async function decidirCliente(clienteOId, { estado, nota, por, limites }) {
+  const id = typeof clienteOId === 'string' ? clienteOId : clienteOId.id
+  return actualizarCliente(id, (cliente) => {
+    const ahora = new Date().toISOString()
+    return {
+      ...cliente,
+      estado,
+      nota: nota || null,
+      limites: limites ? { ...limitesVigentes(cliente.limites), ...limites } : cliente.limites,
+      historial: [{ at: ahora, por, accion: estado, nota: nota || null }, ...(cliente.historial || [])].slice(0, 50),
+    }
+  })
 }
 
 // ─── Sesiones del portal ─────────────────────────────────────────────────────
@@ -255,14 +330,18 @@ export async function cerrarSesionCliente(token) {
 // TQM dicta por teléfono. Es el mismo mecanismo, así que no hay una puerta de
 // atrás distinta para cada uno.
 
+//
+// Solo vale el último: al pedir uno nuevo (o generarlo TQM), los anteriores
+// dejan de servir. Y al cambiar la contraseña dejan de servir todos.
 export async function crearCodigoClave(cliente, { por = 'cliente' } = {}) {
   const token = codigoLegible()
-  await redis().set(
-    K.clave(sha256(normalizarCodigo(token))),
-    { clienteId: cliente.id, creadoEn: Date.now(), por },
-    { ex: CLAVE_TTL }
-  )
-  await guardarCliente({ ...cliente, claveSolicitadaEn: new Date().toISOString() })
+  const huella = sha256(normalizarCodigo(token))
+  await actualizarCliente(cliente.id, async (actual) => {
+    // El anterior se borra; aunque no se pudiera, ya no es el último y no vale.
+    if (actual.ultimoCodigo) await redis().del(K.clave(actual.ultimoCodigo)).catch(() => {})
+    await redis().set(K.clave(huella), { clienteId: actual.id, creadoEn: Date.now(), por }, { ex: CLAVE_TTL })
+    return { ...actual, ultimoCodigo: huella, claveSolicitadaEn: new Date().toISOString() }
+  })
   return { token, minutos: CLAVE_TTL / 60 }
 }
 
@@ -283,16 +362,23 @@ export async function consumirCodigoClave(token) {
   }
   if (!registro || typeof registro !== 'object') return null
 
+  // Solo sigue quien consigue borrarlo: si llegan dos peticiones a la vez con
+  // el mismo código, las dos lo leen, pero el borrado solo le sale a una.
+  let borrado = 0
   try {
-    await redis().del(K.clave(hash))
+    borrado = await redis().del(K.clave(hash))
   } catch {
-    // Si no se puede borrar, no se sigue: un código de un solo uso que se puede
-    // usar dos veces no es un código de un solo uso.
     return null
   }
+  if (borrado !== 1) return null
 
   const cliente = await getCliente(registro.clienteId)
-  return cliente || null
+  if (!cliente) return null
+  // Solo vale el último que se pidió, y ninguno anterior a un cambio de
+  // contraseña.
+  if (cliente.ultimoCodigo !== hash) return null
+  if (cliente.credencialesEn && Number(registro.creadoEn) < cliente.credencialesEn) return null
+  return cliente
 }
 
 /**
@@ -300,15 +386,20 @@ export async function consumirCodigoClave(token) {
  * la comprueba `leerSesionCliente` en cada petición.
  */
 export async function cambiarClave(cliente, passwordHash) {
-  return guardarCliente({
-    ...cliente,
-    password: passwordHash,
-    credencialesEn: Date.now(),
-    claveSolicitadaEn: null,
-    historial: [
-      ...(cliente.historial || []),
-      { at: new Date().toISOString(), por: 'cliente', accion: 'clave', nota: null },
-    ],
+  return actualizarCliente(cliente.id, async (actual) => {
+    // Con la contraseña nueva no queda ningún código pendiente que valga.
+    if (actual.ultimoCodigo) await redis().del(K.clave(actual.ultimoCodigo)).catch(() => {})
+    return {
+      ...actual,
+      password: passwordHash,
+      credencialesEn: Date.now(),
+      claveSolicitadaEn: null,
+      ultimoCodigo: null,
+      historial: [
+        ...(actual.historial || []),
+        { at: new Date().toISOString(), por: 'cliente', accion: 'clave', nota: null },
+      ],
+    }
   })
 }
 
@@ -322,6 +413,8 @@ export function vistaCliente(cliente) {
     empresa: cliente.empresa,
     contacto: cliente.contacto,
     titular: cliente.titular,
+    titularReal: cliente.titularReal ?? null,
+    prp: cliente.prp ?? null,
     cobro: cliente.cobro,
     documentos: (cliente.documentos || []).map(d => ({
       id: d.id,
@@ -331,7 +424,7 @@ export function vistaCliente(cliente) {
       tamano: d.tamano,
       subidoEn: d.subidoEn,
     })),
-    limites: cliente.limites,
+    limites: limitesVigentes(cliente.limites),
     creadoEn: cliente.creadoEn,
   }
 }

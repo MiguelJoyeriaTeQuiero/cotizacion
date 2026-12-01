@@ -1,14 +1,14 @@
 import { json, methodNotAllowed, readJson, isSameOrigin, clientIp } from '../_lib/http.js'
-import { requireSession } from '../_lib/auth.js'
+import { requireGerente } from '../_lib/auth.js'
 import { getFormulas, saveFormulas, hasStorage } from '../_lib/store.js'
 import { validateFormulas } from '../_lib/validate.js'
 import { refreshSecondsOf } from '../_lib/defaults.js'
 
-// GET  → fórmulas completas, con f1 y f2. Solo con sesión válida.
+// GET  → fórmulas completas, con f1 y f2. Solo el administrador.
 // PUT  → guarda una versión nueva tras validarla.
 
 export default async function handler(req, res) {
-  const session = await requireSession(req, res)
+  const session = await requireGerente(req, res)
   if (!session) return
 
   if (req.method === 'GET') {
