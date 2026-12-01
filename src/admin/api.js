@@ -41,6 +41,8 @@ export const api = {
   session: () => request('/api/admin/session'),
   login: (credentials) => request('/api/admin/login', { method: 'POST', body: credentials }),
   logout: () => request('/api/admin/logout', { method: 'POST' }),
+  // Cierra también las sesiones abiertas de esta cuenta en otros navegadores.
+  logoutTodas: () => request('/api/admin/logout', { method: 'POST', body: { todas: true } }),
   getFormulas: () => request('/api/admin/formulas'),
   saveFormulas: (payload) => request('/api/admin/formulas', { method: 'PUT', body: payload }),
   history: () => request('/api/admin/history'),
@@ -51,16 +53,23 @@ export const api = {
   saveScenario: (name, snapshot) => request('/api/admin/scenarios', { method: 'PUT', body: { name, snapshot } }),
   deleteScenario: (name) => request('/api/admin/scenarios', { method: 'DELETE', body: { name } }),
   clientes: () => request('/api/admin/clientes'),
+  // Mensajes del formulario de contacto de la web.
+  mensajes: () => request('/api/admin/clientes?vista=mensajes'),
+  mensaje: (id) => request(`/api/admin/clientes?mensaje=${encodeURIComponent(id)}`),
+  marcarMensaje: (id, atendido) => request('/api/admin/clientes', { method: 'PUT', body: { accion: 'mensaje', id, atendido } }),
   cliente: (id) => request(`/api/admin/clientes?id=${encodeURIComponent(id)}`),
   decidirCliente: (payload) => request('/api/admin/clientes', { method: 'PUT', body: payload }),
   codigoClave: (id) => request('/api/admin/clientes', { method: 'PUT', body: { accion: 'clave', id } }),
   // El documento se abre en una pestaña: la cookie de sesión viaja con ella.
   urlDocumento: (id, doc) =>
     `/api/admin/clientes?id=${encodeURIComponent(id)}&doc=${encodeURIComponent(doc)}`,
-  cierres: () => request('/api/cierres'),
+  // Sin mes, el actual (hora de Canarias). Las pendientes vienen siempre.
+  cierres: (mes) => request(`/api/cierres${mes ? `?mes=${encodeURIComponent(mes)}` : ''}`),
   cierre: (ref) => request(`/api/cierres?ref=${encodeURIComponent(ref)}`),
   decidirCierre: (payload) => request('/api/cierres', { method: 'PUT', body: payload }),
   ajustarCierre: (payload) => request('/api/cierres', { method: 'PUT', body: { ...payload, accion: 'ajustar' } }),
+  // Solo un cierre confirmado, y con motivo: la tienda lo lee.
+  anularCierre: (ref, motivo) => request('/api/cierres', { method: 'PUT', body: { ref, accion: 'anular', nota: motivo } }),
   // El justificante y el bloque para el ERP se piden a la misma URL: uno se
   // abre en una pestaña y el otro se lee en texto, para copiarlo.
   urlJustificante: (ref) => `/api/cierres?ref=${encodeURIComponent(ref)}&formato=pdf`,
@@ -74,4 +83,11 @@ export const api = {
     return (await res.text()).replace(/^﻿/, '')
   },
   prices: () => request('/api/prices'),
+  // Todas las leyes con su precio publicado (también las que solo salen en el
+  // portal), sus marcas y el horario de cierres.
+  tarifa: () => request('/api/cierres?vista=tarifa'),
+  horario: () => request('/api/cierres?vista=horario'),
+  guardarFestivos: (festivos) => request('/api/cierres', { method: 'PUT', body: { accion: 'festivos', festivos } }),
+  // Activar o desactivar que las tiendas pidan cierres. Solo el gerente.
+  interruptorCierres: (activos) => request('/api/cierres', { method: 'PUT', body: { accion: 'interruptor', activos } }),
 }

@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '../api'
 import { fmtDec, fmtDate, sinceText, METALS } from '../lib/formulas'
+import { ZONA } from '../../shared/formato'
+import { sonar, pedirPermiso, hayNotificaciones } from '../lib/avisos'
+import { InterruptorCierres } from '../components/InterruptorCierres'
 
 // Bandeja de cierres: lo que los clientes piden desde el portal y aquí se
 // confirma o se rechaza.
 //
-// Cada solicitud lleva el precio congelado y un reloj. Si el reloj vence, no se
-// confirma a ciegas: el servidor vuelve a valorar y hay que aceptar el número
-// nuevo, que es el que se le va a pagar.
+// Cada solicitud lleva el precio congelado, y ese precio no caduca: vale hasta
+// que TQM decide. Es política de la casa.
 //
 // Antes de confirmar, el lote se puede ajustar: los gramos que diga la báscula
 // y, si se ha pactado otra cosa, el precio. Lo que pidió el cliente se guarda
@@ -17,8 +19,21 @@ const ESTADOS = {
   pendiente: { etiqueta: 'Pendiente', tono: 'warn' },
   confirmado: { etiqueta: 'Confirmado', tono: 'ok' },
   rechazado: { etiqueta: 'Rechazado', tono: 'bad' },
-  anulado: { etiqueta: 'Anulado por el cliente', tono: 'info' },
+  anulado: { etiqueta: 'Anulado', tono: 'info' },
 }
+// Las anuladas de antes las anulaba la tienda; ahora solo TQM anula, y solo lo
+// que ya estaba confirmado.
+const etiquetaDe = (c) => (c.estado === 'anulado' && c.decididoPor === 'cliente' && !c.anuladoPor
+  ? 'Anulado por el cliente'
+  : (ESTADOS[c.estado] || ESTADOS.pendiente).etiqueta)
+
+// Lo que pide la tienda. Las dos fijan el precio; el adelanto pide además
+// cobrar antes, y eso hay que hablarlo al llamar: va destacado.
+const MODALIDADES = {
+  cierre: { etiqueta: 'Cerrar metal', corta: 'Cierre', clase: 'is-info' },
+  adelanto: { etiqueta: 'Pedir adelanto', corta: 'Adelanto', clase: 'is-adelanto' },
+}
+const modalidadDe = (c) => MODALIDADES[c?.modalidad] || MODALIDADES.cierre
 
 const FILTROS = [
   { valor: 'pendiente', etiqueta: 'Pendientes' },
@@ -27,12 +42,14 @@ const FILTROS = [
   { valor: 'rechazado', etiqueta: 'Rechazados' },
 ]
 
-function restante(expiraEn) {
-  const ms = new Date(expiraEn).getTime() - Date.now()
-  if (!Number.isFinite(ms)) return null
-  if (ms <= 0) return { vencido: true, texto: 'reserva vencida' }
-  const min = Math.round(ms / 60000)
-  return { vencido: false, texto: min >= 60 ? `${Math.floor(min / 60)} h ${min % 60} min` : `${min} min` }
+// «2026-11» → «noviembre de 2026».
+const fmtMes = new Intl.DateTimeFormat('es-ES', { timeZone: 'UTC', month: 'long', year: 'numeric' })
+const nombreMes = (mes) => {
+  const [y, m] = String(mes).split('-').map(Number)
+  if (!Number.isFinite(y) || !Number.isFinite(m)) return mes
+  const texto = fmtMes.format(new Date(Date.UTC(y, m - 1, 1)))
+  // Solo la primera letra en mayúscula: «Noviembre de 2026», no «Noviembre De 2026».
+  return texto.charAt(0).toUpperCase() + texto.slice(1)
 }
 
 // Lo tecleado en una casilla del ajuste → número. null es «no es un número».
@@ -179,7 +196,7 @@ function Ajuste({
       <p className="note tight">
         Los gramos son los que diga la báscula. El precio vacío es el de tarifa con la
         cotización congelada de este cierre; si escribes otro, queda marcado como puesto a
-        mano y no lo pisa ninguna revalorización.
+        mano, también en el justificante.
       </p>
 
       <div className="ficha__acciones">
@@ -255,6 +272,7 @@ function ParaElERP({ refCierre, handleError }) {
 function Detalle({ refCierre, onCerrar, onCambio, handleError, market }) {
   const [cierre, setCierre] = useState(null)
   const [nota, setNota] = useState('')
+  const [motivoAnular, setMotivoAnular] = useState('')
   // null mientras no se está ajustando: el lote se enseña, no se edita.
   const [ajuste, setAjuste] = useState(null)
   const [estado, setEstado] = useState({ cargando: true, guardando: false, error: null, aviso: null })
@@ -297,14 +315,35 @@ function Detalle({ refCierre, onCerrar, onCambio, handleError, market }) {
       onCambio()
     } catch (err) {
       if (handleError(err)) return
-      // 409 con el cierre revalorizado: se enseña el precio nuevo y se vuelve a
-      // pedir la confirmación.
+      // 409 con el cierre como está ahora: otra persona lo ha decidido, o el
+      // total ya no es el que se veía. Se enseña lo último y se avisa.
       if (err.payload?.cierre) {
         setCierre(err.payload.cierre)
         setEstado({ cargando: false, guardando: false, error: null, aviso: err.message })
         onCambio()
         return
       }
+      setEstado(s => ({ ...s, guardando: false, error: err.message }))
+    }
+  }
+
+  // ── Anular un cierre confirmado ──────────────────────────────────────────
+  const anular = async () => {
+    if (!motivoAnular.trim()) {
+      setEstado(s => ({ ...s, error: 'Escribe el motivo: la tienda lo va a leer.' }))
+      return
+    }
+    if (!window.confirm(`¿Anular el cierre ${cierre.ref}? Deja de valer el precio cerrado y la tienda lo verá anulado.`)) return
+    setEstado(s => ({ ...s, guardando: true, error: null, aviso: null }))
+    try {
+      const data = await api.anularCierre(cierre.ref, motivoAnular.trim())
+      setCierre(data.cierre)
+      setMotivoAnular('')
+      setEstado({ cargando: false, guardando: false, error: null, aviso: null })
+      onCambio()
+    } catch (err) {
+      if (handleError(err)) return
+      if (err.payload?.cierre) setCierre(err.payload.cierre)
       setEstado(s => ({ ...s, guardando: false, error: err.message }))
     }
   }
@@ -395,35 +434,77 @@ function Detalle({ refCierre, onCerrar, onCambio, handleError, market }) {
   }
 
   const cfg = ESTADOS[cierre.estado] || ESTADOS.pendiente
-  const reloj = cierre.estado === 'pendiente' ? restante(cierre.expiraEn) : null
+  const modalidad = modalidadDe(cierre)
+  const correos = cierre.correos
 
   return (
     <div className="view">
       <div className="ficha__top">
         <button className="linky" onClick={onCerrar}>← Todos los cierres</button>
-        <span className={`marca is-${cfg.tono}`}>{cfg.etiqueta}</span>
+        <span className={`marca is-${cfg.tono}`}>{etiquetaDe(cierre)}</span>
+        {/* La confirmación es una llamada: el teléfono, a un clic. */}
+        {cierre.estado === 'pendiente' && cierre.cliente.telefono && (
+          <a className="btn small primary ficha__llamar" href={`tel:${cierre.cliente.telefono}`}>
+            Llamar a {cierre.cliente.persona || 'la tienda'} · {cierre.cliente.telefono}
+          </a>
+        )}
       </div>
+
+      {cierre.formulasRespaldo && (
+        <div className="alert warn" role="alert">
+          <strong>Valorado con las fórmulas de respaldo.</strong> Cuando se pidió (o se ajustó) no se
+          pudieron leer las fórmulas publicadas. Revisa el precio por gramo antes de confirmarlo.
+        </div>
+      )}
 
       <section className="panel">
         <h3 className="panel__title ref">{cierre.ref}</h3>
         <dl className="datos">
+          <div>
+            <dt>Modalidad</dt>
+            <dd>
+              <span className={`marca ${modalidad.clase}`}>{modalidad.etiqueta}</span>
+              {cierre.modalidad === 'adelanto' && (
+                <small>Quiere cobrar por adelantado, antes de que llegue o se ensaye el metal. Las condiciones se hablan al llamar.</small>
+              )}
+            </dd>
+          </div>
           <div><dt>Cliente</dt><dd>{cierre.cliente.razonSocial} · <span className="ref">{cierre.cliente.cif}</span></dd></div>
           <div>
             <dt>Contacto</dt>
-            <dd>{cierre.cliente.persona} · <a href={`tel:${cierre.cliente.telefono}`}>{cierre.cliente.telefono}</a></dd>
-          </div>
-          <div><dt>Pedido</dt><dd>{fmtDate(cierre.creadoEn)} · {sinceText(cierre.creadoEn)}</dd></div>
-          <div>
-            <dt>Reserva de precio</dt>
             <dd>
-              {cierre.estado === 'pendiente'
-                ? (reloj?.vencido
-                    ? <span className="marca is-bad">Vencida</span>
-                    : <span className="pending">Quedan {reloj?.texto}</span>)
-                : `${cierre.reservaMinutos} min`}
-              {cierre.revalorizadoEn && <small>Revalorizado el {fmtDate(cierre.revalorizadoEn)}</small>}
+              {cierre.cliente.persona} · <a href={`tel:${cierre.cliente.telefono}`}>{cierre.cliente.telefono}</a>
+              {cierre.cliente.telefonoTienda && (
+                <> · tienda <a href={`tel:${cierre.cliente.telefonoTienda}`}>{cierre.cliente.telefonoTienda}</a></>
+              )}
             </dd>
           </div>
+          <div><dt>Pedido</dt><dd>{fmtDate(cierre.creadoEn)} · {sinceText(cierre.creadoEn)}</dd></div>
+          {correos && (
+            <div>
+              <dt>Correos</dt>
+              <dd>
+                {correos.cliente?.enviado
+                  ? <>Resumen enviado a la tienda{correos.cliente.para ? ` (${correos.cliente.para})` : ''}</>
+                  : <span className="warn">No le salió el resumen a la tienda{correos.cliente?.motivo === 'sin-proveedor' ? ': no hay proveedor de correo' : ''}</span>}
+                <small>
+                  {correos.tqm?.enviado
+                    ? 'El aviso a TQM salió.'
+                    : correos.tqm?.motivo === 'sin-destinatario'
+                      ? 'Sin aviso por correo a TQM: falta CORREO_AVISOS.'
+                      : correos.tqm?.motivo === 'sin-proveedor'
+                        ? 'Tampoco salió el aviso a TQM.'
+                        : 'El aviso a TQM no salió.'}
+                </small>
+              </dd>
+            </div>
+          )}
+          {cierre.estado === 'pendiente' && (
+            <div>
+              <dt>Reserva de precio</dt>
+              <dd>Sin caducidad: vale hasta que se decida</dd>
+            </div>
+          )}
           <div>
             <dt>Cotización congelada</dt>
             <dd className="num">
@@ -433,8 +514,14 @@ function Detalle({ refCierre, onCerrar, onCambio, handleError, market }) {
           </div>
           {cierre.decididoEn && (
             <div>
-              <dt>Decidido</dt>
+              <dt>{cierre.estado === 'rechazado' ? 'Rechazado' : cierre.decididoPor === 'cliente' ? 'Anulado' : 'Confirmado'}</dt>
               <dd>{fmtDate(cierre.decididoEn)} · {cierre.decididoPor}</dd>
+            </div>
+          )}
+          {cierre.anuladoEn && (
+            <div>
+              <dt>Anulado</dt>
+              <dd>{fmtDate(cierre.anuladoEn)} · {cierre.anuladoPor}</dd>
             </div>
           )}
         </dl>
@@ -516,7 +603,13 @@ function Detalle({ refCierre, onCerrar, onCambio, handleError, market }) {
         )}
       </section>
 
-      <ParaElERP refCierre={cierre.ref} handleError={handleError} />
+      {/* Se vuelve a pedir cuando el cierre cambia (ajuste, confirmación,
+          anulación): el bloque tiene que decir el estado y el lote de ahora. */}
+      <ParaElERP
+        key={`${cierre.ref}·${cierre.estado}·${cierre.total}·${cierre.ajustadoEn || ''}`}
+        refCierre={cierre.ref}
+        handleError={handleError}
+      />
 
       {cierre.estado === 'pendiente' && (
         <section className="panel">
@@ -553,21 +646,269 @@ function Detalle({ refCierre, onCerrar, onCambio, handleError, market }) {
           <p className="note tight">{cierre.nota}</p>
         </section>
       )}
+
+      {cierre.motivoAnulacion && (
+        <section className="panel">
+          <h3 className="panel__title">Motivo de la anulación</h3>
+          <p className="note tight">{cierre.motivoAnulacion}</p>
+        </section>
+      )}
+
+      {/* Un cierre confirmado es definitivo, salvo error: entonces lo anula
+          TQM, con motivo, y la tienda lo ve. */}
+      {cierre.estado === 'confirmado' && (
+        <section className="panel">
+          <h3 className="panel__title">Anular el cierre</h3>
+          <p className="note tight">
+            Solo si hubo un error. El cierre deja de valer, la tienda lo ve anulado con este motivo y
+            queda firmado con tu nombre.
+          </p>
+          {estado.aviso && <div className="alert warn" role="alert">{estado.aviso}</div>}
+          {estado.error && <div className="alert error" role="alert">{estado.error}</div>}
+          <label className="label" htmlFor="motivo-anular">Motivo para la tienda</label>
+          <textarea
+            id="motivo-anular"
+            className="input"
+            rows={2}
+            maxLength={400}
+            value={motivoAnular}
+            onChange={(e) => setMotivoAnular(e.target.value)}
+            placeholder="Obligatorio. La tienda lo lee tal cual."
+          />
+          <div className="ficha__acciones">
+            <button className="btn small danger" onClick={anular} disabled={estado.guardando}>
+              {estado.guardando ? 'Guardando…' : 'Anular el cierre'}
+            </button>
+          </div>
+        </section>
+      )}
     </div>
+  )
+}
+
+// ─── Horario y festivos ──────────────────────────────────────────────────────
+//
+// Cuándo pueden pedir cierres las tiendas: de lunes a viernes, de 7:00 a
+// 17:00, hora de Canarias. Los festivos los apunta TQM aquí, uno a uno; en un
+// festivo el portal no deja enviar nada. Se guarda la lista entera de una vez.
+
+const fmtFestivo = new Intl.DateTimeFormat('es-ES', {
+  timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric',
+})
+const fmtApertura = new Intl.DateTimeFormat('es-ES', {
+  timeZone: ZONA, weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit',
+})
+
+function Horario({ handleError, notify }) {
+  const [datos, setDatos] = useState(null)
+  const [lista, setLista] = useState([])
+  const [nuevo, setNuevo] = useState({ fecha: '', nombre: '' })
+  const [estado, setEstado] = useState({ guardando: false, error: null })
+
+  const cargar = useCallback(async () => {
+    try {
+      const data = await api.horario()
+      setDatos(data)
+      setLista(data.festivos || [])
+    } catch (err) {
+      if (handleError(err)) return
+      setEstado(s => ({ ...s, error: err.message }))
+    }
+  }, [handleError])
+
+  useEffect(() => { cargar() }, [cargar])
+
+  const sinGuardar = datos && JSON.stringify(lista) !== JSON.stringify(datos.festivos || [])
+
+  const anadir = (e) => {
+    e.preventDefault()
+    if (!nuevo.fecha) return
+    const siguiente = [...lista.filter(f => f.fecha !== nuevo.fecha), { fecha: nuevo.fecha, nombre: nuevo.nombre.trim() }]
+      .sort((a, b) => a.fecha.localeCompare(b.fecha))
+    setLista(siguiente)
+    setNuevo({ fecha: '', nombre: '' })
+  }
+
+  const guardar = async () => {
+    setEstado({ guardando: true, error: null })
+    try {
+      const data = await api.guardarFestivos(lista)
+      setDatos(d => ({ ...d, festivos: data.festivos, horario: data.horario }))
+      setLista(data.festivos)
+      setEstado({ guardando: false, error: null })
+      notify('Festivos guardados.')
+    } catch (err) {
+      if (handleError(err)) return
+      const details = err.payload?.details
+      setEstado({ guardando: false, error: details?.length ? `${err.message}: ${details.join(' · ')}` : err.message })
+    }
+  }
+
+  const h = datos?.horario
+  const hoy = h?.hoy || ''
+
+  return (
+    <section className="panel">
+      <div className="panel__head">
+        <h3 className="panel__title">Horario de cierres</h3>
+        {h && (
+          <span className={`marca ${h.abierto ? 'is-ok' : h.motivo === 'desactivados' ? 'is-warn' : 'is-info'}`}>
+            {h.abierto ? `Abierto hasta las ${h.cierre}` : h.motivo === 'desactivados' ? 'Desactivados' : 'Cerrado ahora'}
+          </span>
+        )}
+      </div>
+
+      <p className="note tight">
+        Las tiendas piden cierres de lunes a viernes, de 7:00 a 17:00, hora de Canarias. Fuera de
+        ese horario y en los festivos de esta lista, el portal no deja enviar nada; la bandeja y
+        las confirmaciones siguen abiertas a cualquier hora.
+        {h && !h.abierto && h.abreEn && <> Próxima apertura: <b>{fmtApertura.format(new Date(h.abreEn))}</b>.</>}
+        {h?.motivo === 'desactivados' && <> <span className="warn">Ahora mismo los cierres están desactivados: el gerente los activa en Opciones.</span></>}
+        {h?.forzado && <> <span className="warn">Horario forzado en desarrollo ({h.forzado}).</span></>}
+      </p>
+
+      {estado.error && <div className="alert error" role="alert">{estado.error}</div>}
+
+      {lista.length > 0 ? (
+        <ul className="festivos">
+          {lista.map(f => (
+            <li key={f.fecha} className={f.fecha < hoy ? 'is-pasado' : undefined}>
+              <span className="festivos__fecha">{fmtFestivo.format(new Date(`${f.fecha}T12:00:00Z`))}</span>
+              <span className="festivos__nombre">{f.nombre || <span className="muted">sin nombre</span>}</span>
+              <button
+                className="btn icon danger"
+                aria-label={`Quitar el festivo del ${f.fecha}`}
+                onClick={() => setLista(l => l.filter(x => x.fecha !== f.fecha))}
+              >
+                ×
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="note">Todavía no hay festivos apuntados.</p>
+      )}
+
+      <form className="festivos__nuevo" onSubmit={anadir}>
+        <label className="cell">
+          <span className="sr-only">Fecha del festivo</span>
+          <input
+            className="input"
+            type="date"
+            value={nuevo.fecha}
+            onChange={(e) => setNuevo(n => ({ ...n, fecha: e.target.value }))}
+            required
+          />
+        </label>
+        <label className="cell festivos__campo-nombre">
+          <span className="sr-only">Nombre</span>
+          <input
+            className="input"
+            type="text"
+            maxLength={60}
+            value={nuevo.nombre}
+            placeholder="Día de Canarias, Navidad…"
+            onChange={(e) => setNuevo(n => ({ ...n, nombre: e.target.value }))}
+          />
+        </label>
+        <button className="btn" type="submit">Añadir</button>
+        <button
+          className={`btn primary${sinGuardar ? ' armed' : ''}`}
+          type="button"
+          onClick={guardar}
+          disabled={!sinGuardar || estado.guardando}
+        >
+          {estado.guardando ? 'Guardando…' : 'Guardar festivos'}
+        </button>
+      </form>
+    </section>
+  )
+}
+
+// ─── Avisos de cierres ───────────────────────────────────────────────────────
+//
+// Están aquí y no en Opciones porque les sirven a las dos cuentas del panel, y
+// la de administración no tiene Opciones. Son de este navegador: no se publican.
+
+function Avisos({ prefs, setPrefs }) {
+  const set = (key) => (value) => setPrefs(x => ({ ...x, [key]: value }))
+
+  // La notificación del navegador necesita permiso: se pide al activarla, y si
+  // se deniega, la casilla no se queda marcada fingiendo que funciona.
+  const [permiso, setPermiso] = useState(() => (hayNotificaciones() ? Notification.permission : 'no-disponible'))
+  const cambiarNavegador = async (activar) => {
+    if (!activar) { set('avisoNavegador')(false); return }
+    const ok = await pedirPermiso()
+    setPermiso(hayNotificaciones() ? Notification.permission : 'no-disponible')
+    set('avisoNavegador')(ok)
+  }
+
+  return (
+    <section className="panel">
+      <h3 className="panel__title">Avisos de cierres</h3>
+      <p className="note tight">
+        Cuando una tienda manda un cierre, te llega el correo y sale una franja arriba en todas
+        las secciones del panel hasta que lo confirmes o lo rechaces. Esto es además, y solo en
+        este navegador.
+      </p>
+
+      <label className="option option--check">
+        <input
+          type="checkbox"
+          checked={prefs.avisoSonido}
+          onChange={(e) => set('avisoSonido')(e.target.checked)}
+        />
+        <span className="option__text">
+          <span className="label">Sonar cuando entra un cierre nuevo</span>
+          <span className="note tight">
+            Dos notas cortas. El navegador solo deja sonar después de haber tocado el panel una vez.{' '}
+            <button type="button" className="linky" onClick={sonar}>Probar el sonido</button>
+          </span>
+        </span>
+      </label>
+
+      <label className="option option--check">
+        <input
+          type="checkbox"
+          checked={prefs.avisoNavegador && permiso === 'granted'}
+          disabled={permiso === 'no-disponible'}
+          onChange={(e) => cambiarNavegador(e.target.checked)}
+        />
+        <span className="option__text">
+          <span className="label">Aviso del navegador</span>
+          <span className="note tight">
+            {permiso === 'denied'
+              ? 'El navegador tiene bloqueados los avisos de esta web. Se cambia en los permisos del sitio, junto a la dirección.'
+              : permiso === 'no-disponible'
+                ? 'Este navegador no admite avisos.'
+                : 'Sale aunque el panel esté en otra pestaña o minimizado. Al activarlo, el navegador te pedirá permiso.'}
+          </span>
+        </span>
+      </label>
+    </section>
   )
 }
 
 export function Cierres({ p }) {
   const { handleError, cierres, cargarCierres, abrirCierre, cierreAbierto } = p
   const [filtro, setFiltro] = useState('pendiente')
+  // Al activar o desactivar desde el aviso, el bloque del horario se vuelve a leer.
+  const [cambiosInterruptor, setCambiosInterruptor] = useState(0)
 
   useEffect(() => { cargarCierres() }, [cargarCierres])
+
+  // Al volver de una ficha se pide la bandeja otra vez, sin esqueleto: puede
+  // que otra persona haya tocado algo mientras se miraba el cierre.
+  const volverABandeja = useCallback(() => {
+    abrirCierre(null)
+    cargarCierres({ silencioso: true })
+  }, [abrirCierre, cargarCierres])
 
   if (cierreAbierto) {
     return (
       <Detalle
         refCierre={cierreAbierto}
-        onCerrar={() => abrirCierre(null)}
+        onCerrar={volverABandeja}
         onCambio={cargarCierres}
         handleError={handleError}
         market={p.market}
@@ -576,9 +917,11 @@ export function Cierres({ p }) {
   }
 
   const lista = filtro ? cierres.lista.filter(c => c.estado === filtro) : cierres.lista
+  const meses = cierres.meses || []
 
   return (
     <div className="view">
+      <InterruptorCierres p={p} compacto onCambio={() => setCambiosInterruptor(n => n + 1)} />
       <section className="panel">
         <div className="filtros">
           {FILTROS.map(f => (
@@ -591,7 +934,26 @@ export function Cierres({ p }) {
               {f.valor === 'pendiente' && cierres.pendientes > 0 && ` · ${cierres.pendientes}`}
             </button>
           ))}
+          {/* El histórico va por meses. Las pendientes salen siempre, sean del
+              mes que sean: ninguna se queda sin ver. */}
+          {meses.length > 0 && (
+            <label className="field-inline cierres__mes">
+              <span>Mes</span>
+              <select
+                className="select"
+                value={cierres.mes || meses[0]}
+                onChange={(e) => cargarCierres({ mes: e.target.value })}
+              >
+                {meses.map(m => <option key={m} value={m}>{nombreMes(m)}</option>)}
+              </select>
+            </label>
+          )}
         </div>
+        {filtro !== 'pendiente' && cierres.mes && (
+          <p className="note tight">
+            Lo pedido en {nombreMes(cierres.mes)}, y además todo lo que sigue pendiente.
+          </p>
+        )}
 
         {cierres.cargando ? (
           <div className="skeleton" style={{ height: 160, marginTop: 16 }} />
@@ -600,7 +962,7 @@ export function Cierres({ p }) {
             <h4>No hay cierres {filtro ? 'en este estado' : 'todavía'}</h4>
             <p>
               Los piden los clientes aprobados desde el portal. Cuando llegue uno, aparecerá
-              aquí con su precio reservado y el tiempo que queda para confirmarlo.
+              aquí con su precio reservado, que vale hasta que lo decidáis.
             </p>
           </div>
         ) : (
@@ -610,33 +972,31 @@ export function Cierres({ p }) {
                 <tr>
                   <th>Referencia</th>
                   <th>Cliente</th>
+                  <th>Modalidad</th>
                   <th className="right">Gramos</th>
                   <th className="right">Total</th>
                   <th>Pedido</th>
-                  <th>Reserva</th>
                   <th>Estado</th>
                   <th />
                 </tr>
               </thead>
               <tbody>
                 {lista.map(c => {
-                  const reloj = c.estado === 'pendiente' ? restante(c.expiraEn) : null
                   return (
-                    <tr key={c.ref} className={reloj?.vencido ? 'is-bad' : ''}>
+                    <tr key={c.ref}>
                       <td>
                         <button className="linky ref" onClick={() => abrirCierre(c.ref)}>{c.ref}</button>
+                        {c.formulasRespaldo && (
+                          <small className="warn" title="Valorado con las fórmulas de respaldo: revisa el precio">respaldo</small>
+                        )}
                       </td>
                       <td>{c.razonSocial}</td>
+                      <td><span className={`marca ${modalidadDe(c).clase}`}>{modalidadDe(c).corta}</span></td>
                       <td className="right num">{fmtDec(c.gramos, 2)}</td>
                       <td className="right num"><b>{fmtDec(c.total)} €</b></td>
                       <td>{sinceText(c.creadoEn)}</td>
-                      <td>
-                        {reloj
-                          ? (reloj.vencido ? <span className="bad">vencida</span> : reloj.texto)
-                          : <span className="muted">—</span>}
-                      </td>
                       <td><span className={`marca is-${(ESTADOS[c.estado] || ESTADOS.pendiente).tono}`}>
-                        {(ESTADOS[c.estado] || ESTADOS.pendiente).etiqueta}
+                        {etiquetaDe(c)}
                       </span></td>
                       <td className="right">
                         <button className="btn small" onClick={() => abrirCierre(c.ref)}>Abrir</button>
@@ -649,6 +1009,9 @@ export function Cierres({ p }) {
           </div>
         )}
       </section>
+
+      <Horario key={cambiosInterruptor} handleError={handleError} notify={p.notify} />
+      <Avisos prefs={p.prefs} setPrefs={p.setPrefs} />
     </div>
   )
 }

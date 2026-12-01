@@ -99,6 +99,9 @@ export function toDraft(doc) {
       f2: fmtNum(g.f2),
       // Las filas anteriores al factor 3 no lo traen: se muestran como 0.
       f3: fmtNum(Number.isFinite(Number(g.f3)) ? Number(g.f3) : 0),
+      // Dónde sale la ley. Sin marca, en los dos sitios, como siempre.
+      enWeb: g.enWeb !== false,
+      enCierre: g.enCierre !== false,
     }))
   const refresh = Number(doc?.refreshSeconds)
   return {
@@ -120,6 +123,8 @@ export function draftToSnapshot(draft) {
       f1: parseNum(r.f1),
       f2: parseNum(r.f2),
       f3: r.f3 === '' ? 0 : parseNum(r.f3),
+      enWeb: r.enWeb !== false,
+      enCierre: r.enCierre !== false,
     }))
   return {
     divisor: parseNum(draft.divisor),
@@ -218,6 +223,12 @@ export function draftErrors(draft) {
 
 // Cuántos retoques sueltos hay sin publicar. Sirve para que la barra de abajo
 // diga algo concreto («3 cambios») en vez de un genérico «hay cambios».
+// Lo que se compara de cada ley. Las dos marcas de dónde sale se leen como
+// «sí» y «no»: una fila sin marca es de antes de que existieran y vale «sí».
+const CAMPOS = ['label', 'fineness', 'f1', 'f2', 'f3', 'enWeb', 'enCierre']
+const MARCAS = new Set(['enWeb', 'enCierre'])
+const valorDe = (row, field) => (MARCAS.has(field) ? (row[field] !== false ? 'sí' : 'no') : String(row[field]))
+
 export function countChanges(before, after) {
   if (!before || !after) return 0
   let n = 0
@@ -232,8 +243,8 @@ export function countChanges(before, after) {
     next.forEach((row, i) => {
       const old = byKey.get(row.key)
       if (!old) { n += 1; return }                                  // fila nueva
-      for (const field of ['label', 'fineness', 'f1', 'f2', 'f3']) {
-        if (String(old.row[field]) !== String(row[field])) n += 1
+      for (const field of CAMPOS) {
+        if (valorDe(old.row, field) !== valorDe(row, field)) n += 1
       }
       if (old.i !== i) n += 1                                       // ha cambiado de sitio
     })
@@ -249,6 +260,8 @@ const FIELD_LABELS = {
   f1: 'Factor 1',
   f2: 'Factor 2',
   f3: 'Factor 3',
+  enWeb: 'En la web',
+  enCierre: 'En el portal',
 }
 
 /**
@@ -284,9 +297,9 @@ export function diffDrafts(before, after, fixing) {
         continue
       }
       const fields = []
-      for (const field of ['label', 'fineness', 'f1', 'f2', 'f3']) {
-        if (String(old[field]) !== String(row[field])) {
-          fields.push({ field, name: FIELD_LABELS[field], before: old[field], after: row[field] })
+      for (const field of CAMPOS) {
+        if (valorDe(old, field) !== valorDe(row, field)) {
+          fields.push({ field, name: FIELD_LABELS[field], before: valorDe(old, field), after: valorDe(row, field) })
         }
       }
       const priceBefore = priceOf(old, before.divisor, fix)

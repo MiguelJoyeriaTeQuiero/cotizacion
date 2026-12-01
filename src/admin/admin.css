@@ -119,6 +119,83 @@
 }
 
 .view { display: flex; flex-direction: column; gap: var(--s5); }
+
+/* El adelanto pide algo más que cerrar: que se le pague antes. Se distingue
+   con el tinte de acción, no con el oro, que aquí ya dice «pendiente». */
+.marca.is-adelanto {
+  background: var(--accent-tint);
+  border-color: var(--accent-line);
+  color: var(--accent-deep);
+  font-weight: 600;
+}
+.ficha__top:has(.ficha__llamar) { justify-content: flex-start; }
+.ficha__llamar { margin-left: auto; }
+
+/* Festivos: una lista corta, renglón por día. */
+.festivos { list-style: none; margin-top: var(--s4); border-top: 1px solid var(--line); }
+.festivos li {
+  display: grid;
+  grid-template-columns: minmax(220px, 1fr) minmax(0, 1.2fr) 30px;
+  align-items: center;
+  gap: var(--s3);
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line-soft);
+  font-size: var(--t-13);
+}
+.festivos li.is-pasado { color: var(--ink-4); }
+.festivos__fecha { font-variant-numeric: tabular-nums; }
+.festivos__fecha::first-letter { text-transform: uppercase; }
+.festivos__nombre { color: var(--ink-2); }
+.festivos__nuevo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2) var(--s3);
+  margin-top: var(--s4);
+}
+.festivos__nuevo .input[type='date'] { width: 170px; }
+.festivos__campo-nombre { flex: 1 1 220px; }
+.festivos__nuevo .btn.primary { margin-left: auto; }
+
+/* Cierres por confirmar: la franja que sigue al usuario por todo el panel. En
+   oro, que aquí quiere decir «a medias, esperando». */
+.aviso-cierres {
+  display: flex;
+  align-items: center;
+  gap: var(--s3) var(--s4);
+  flex-wrap: wrap;
+  margin-bottom: var(--s5);
+  padding: 12px 14px 12px 16px;
+  border: 1px solid var(--gold-line);
+  border-left: 3px solid var(--gold);
+  border-radius: var(--radius);
+  background: var(--gold-tint);
+  color: var(--gold-ink);
+  font-size: var(--t-13);
+}
+.aviso-cierres p { flex: 1 1 320px; display: flex; flex-wrap: wrap; gap: 2px var(--s3); align-items: baseline; }
+.aviso-cierres p b { color: oklch(0.38 0.07 70); font-size: var(--t-14); }
+.aviso-cierres p span + span::before,
+.aviso-cierres p b + span::before { content: '·'; margin-right: var(--s3); color: var(--gold); }
+.aviso-cierres__adelanto { font-weight: 600; }
+.aviso-cierres__luz {
+  width: 9px;
+  height: 9px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--gold);
+  animation: aviso-latido 2.4s var(--ease) infinite;
+}
+@keyframes aviso-latido {
+  0%, 100% { box-shadow: 0 0 0 3px oklch(0.73 0.10 78 / 0.28); }
+  50% { box-shadow: 0 0 0 7px oklch(0.73 0.10 78 / 0.05); }
+}
+/* Cuando entra uno nuevo, la franja se enciende un momento. */
+.aviso-cierres.is-nuevo { animation: aviso-nuevo 1.2s var(--ease) 2; }
+@keyframes aviso-nuevo {
+  0%, 100% { background: var(--gold-tint); }
+  40% { background: oklch(0.92 0.07 80); }
+}
 .grid-2 {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(330px, 1fr));
@@ -340,7 +417,7 @@
 .divisor input { width: 96px; text-align: right; padding: 7px 10px; }
 
 .ledger {
-  --cols: 54px minmax(150px, 1.5fr) 82px 82px 82px 96px minmax(132px, 0.9fr) 36px;
+  --cols: 54px minmax(150px, 1.5fr) 82px 82px 82px 96px 112px minmax(132px, 0.9fr) 36px;
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--radius);
@@ -348,8 +425,40 @@
   box-shadow: var(--shadow-sm);
 }
 .ledger.with-margin {
-  --cols: 54px minmax(140px, 1.4fr) 78px 78px 78px 88px 74px minmax(126px, 0.9fr) 36px;
+  --cols: 54px minmax(140px, 1.4fr) 78px 78px 78px 88px 108px 74px minmax(126px, 0.9fr) 36px;
 }
+
+/* Dónde sale cada ley: dos interruptores pegados. Encendido lleva el tinte de
+   selección; apagado, la palabra tachada, para que no dependa del color. */
+.sale {
+  display: inline-flex;
+  justify-self: start;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--surface);
+}
+.sale__op {
+  border: 0;
+  background: transparent;
+  padding: 4px 10px;
+  font-size: var(--t-12);
+  font-weight: 500;
+  color: var(--ink-4);
+  text-decoration: line-through;
+  text-decoration-color: var(--ink-4);
+  cursor: pointer;
+  transition: background var(--fast) var(--ease), color var(--fast) var(--ease);
+}
+.sale__op + .sale__op { border-left: 1px solid var(--line); }
+.sale__op.on {
+  background: var(--accent-tint);
+  color: var(--accent-deep);
+  font-weight: 600;
+  text-decoration: none;
+}
+.sale__op:hover { color: var(--accent-deep); }
+.sale__op:focus-visible { outline: none; box-shadow: inset var(--ring); }
 
 .ledger__head {
   display: grid;
@@ -827,7 +936,12 @@
   }
   .ledger.compact .row { padding: 12px; }
   .row .cell.wide { grid-column: 1 / -1; }
+  .sale { grid-column: 1 / -1; flex-wrap: wrap; border: 0; background: transparent; gap: 0; }
+  .sale .sr-only { flex-basis: 100%; }
+  .sale__op { border: 1px solid var(--line); border-radius: 6px; margin-right: 6px; }
+  .sale__op + .sale__op { border-left: 1px solid var(--line); }
   .row .cell .sr-only,
+  .sale .sr-only,
   .margin .sr-only {
     position: static;
     width: auto;
@@ -897,7 +1011,20 @@
   font-variant-numeric: tabular-nums;
 }
 
-.filtros { display: flex; gap: 8px; flex-wrap: wrap; }
+.filtros { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+/* El mes del histórico, a la derecha de los filtros de estado. */
+.cierres__mes { margin-left: auto; }
+.cierres__mes .select { min-width: 190px; }
+.filtros + .note { margin-top: 12px; }
+
+/* Mensajes de la web */
+.mensajes td small { display: block; margin-top: 2px; font-size: 11px; color: var(--ink-faint); }
+.mensajes td small.warn { color: var(--gold-ink); }
+.mensajes__extracto { max-width: 280px; color: var(--ink-2); }
+.mensajes tr.is-open td { border-bottom-color: transparent; }
+.mensajes__fila-detalle td { background: var(--sunken); padding: 14px 16px; }
+.mensaje__texto { margin: 0 0 12px; white-space: pre-wrap; line-height: 1.55; color: var(--ink); }
+.mensaje__detalle .datos { margin-bottom: 12px; }
 .filtros + .table-scroll,
 .filtros + .empty-block { margin-top: 18px; }
 
@@ -1003,3 +1130,111 @@
 }
 .ajuste__pie .select { min-width: 190px; }
 .ajuste__motivo { flex: 1 1 240px; }
+
+/* ─── Interruptor de los cierres (Opciones y aviso en Cierres) ────────────── */
+.interruptor__acciones { display: flex; align-items: center; gap: 10px 16px; flex-wrap: wrap; margin-top: 12px; }
+.interruptor__aviso { display: flex; align-items: center; gap: 10px 16px; flex-wrap: wrap; }
+.interruptor__aviso > span:first-child { flex: 1 1 320px; }
+.interruptor__error { flex-basis: 100%; color: var(--down); font-size: 13px; }
+
+/* ─── Resumen: la web pública entera ─────────────────────────────────────── */
+/* La web de verdad, en un navegador y/o un móvil que llenan la sección. Cada
+   pantalla se pinta a su ancho real y se reduce a escala (ver VistaWeb.jsx). */
+
+.content.is-web { max-width: none; padding-bottom: calc(var(--bar-h) + var(--s4)); }
+.content.is-web .view { gap: var(--s3); }
+
+.web-vista__avisos { margin: 0; }
+.web-vista { display: flex; flex-direction: column; gap: 12px; }
+.web-vista__controles {
+  display: flex;
+  align-items: center;
+  gap: 10px 14px;
+  flex-wrap: wrap;
+}
+.web-vista__secciones { display: flex; gap: 6px; flex-wrap: wrap; margin-right: auto; }
+
+.web-vista__escena {
+  display: grid;
+  gap: 20px;
+  align-items: start;
+  padding: 16px;
+  border-radius: var(--radius);
+  border: 1px solid var(--line-soft);
+  background:
+    radial-gradient(110% 70% at 50% 0%, var(--surface) 0%, transparent 75%),
+    var(--sunken);
+  overflow: hidden;
+}
+.web-vista__escena.is-escritorio { grid-template-columns: minmax(0, 1fr); }
+.web-vista__escena.is-movil { grid-template-columns: minmax(0, 1fr); }
+.web-vista__escena.is-ambos { grid-template-columns: minmax(0, 1fr) minmax(0, 300px); }
+.web-vista__equipo { min-width: 0; display: flex; justify-content: center; }
+.web-vista__equipo.is-escritorio { display: block; }
+
+.web-vista__marco { position: relative; }
+.web-vista__equipo.is-escritorio .web-vista__marco {
+  overflow: hidden;
+  border-radius: 12px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  box-shadow: var(--shadow-lg);
+}
+.web-vista__barra {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 34px;
+  padding: 0 12px;
+  background: var(--sunken);
+  border-bottom: 1px solid var(--line);
+}
+.web-vista__puntos { display: flex; gap: 6px; }
+.web-vista__puntos i { width: 9px; height: 9px; border-radius: 50%; background: var(--line-strong); }
+.web-vista__url {
+  flex: 1;
+  max-width: 360px;
+  margin: 0 auto;
+  padding: 3px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  font-size: 12px;
+  color: var(--ink-soft);
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.web-vista__equipo.is-movil .web-vista__marco {
+  padding: 10px;
+  border-radius: 40px;
+  background: oklch(0.22 0.012 240);
+  box-shadow: var(--shadow-lg), inset 0 0 0 1px oklch(1 0 0 / 0.08);
+}
+.web-vista__equipo.is-movil .web-vista__pantalla { border-radius: 30px; }
+
+.web-vista__pantalla { position: relative; overflow: hidden; background: var(--surface); }
+.web-vista__pantalla iframe {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border: 0;
+  background: #fff;
+  transform-origin: 0 0;
+}
+.web-vista__cargando {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+  color: var(--ink-faint);
+  background: var(--sunken);
+}
+
+@media (max-width: 900px) {
+  .web-vista__escena.is-ambos { grid-template-columns: minmax(0, 1fr); height: auto !important; }
+  .web-vista__secciones { margin-right: 0; }
+}

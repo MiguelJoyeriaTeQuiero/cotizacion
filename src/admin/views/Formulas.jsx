@@ -64,6 +64,30 @@ function GradeRow({ row, index, total, metal, divisor, fixing, published, showMa
         </label>
       ))}
 
+      {/* Dónde sale la ley: en la tabla de la web, en el portal para cerrarla,
+          o en los dos. Una ley que no se anuncia (21k, 8k) va solo al portal. */}
+      <div className="sale" role="group" aria-label={`Dónde sale ${name}`}>
+        <span className="sr-only">Sale en</span>
+        {[
+          { field: 'enWeb', etiqueta: 'Web', ayuda: 'Sale en la tabla de precios de la web pública' },
+          { field: 'enCierre', etiqueta: 'Portal', ayuda: 'Las tiendas la pueden cerrar desde el portal' },
+        ].map(({ field, etiqueta, ayuda }) => {
+          const on = row[field] !== false
+          return (
+            <button
+              key={field}
+              type="button"
+              className={`sale__op${on ? ' on' : ''}`}
+              aria-pressed={on}
+              title={ayuda}
+              onClick={() => onChange(index, field, !on)}
+            >
+              {etiqueta}
+            </button>
+          )
+        })}
+      </div>
+
       {showMargin && (
         <div className="margin">
           <span className="sr-only">Margen</span>
@@ -104,7 +128,8 @@ function GradeRow({ row, index, total, metal, divisor, fixing, published, showMa
 
 export function Formulas({ p }) {
   const [tab, setTab] = useState('gold')
-  const { draft, setDraft, market, published, prefs } = p
+  const { draft, setDraft, market, published, prefs, docMeta } = p
+  const deRespaldo = docMeta?.source === 'fallback'
 
   const fixing = market?.fixing?.[tab] ?? null
   const rows = draft[tab]
@@ -137,12 +162,23 @@ export function Formulas({ p }) {
   const addRow = () => {
     setDraft(d => ({
       ...d,
-      [tab]: [...d[tab], { key: newKey(METALS[tab].prefix), label: '', fineness: '', f1: '1', f2: '1', f3: '0' }],
+      [tab]: [...d[tab], {
+        key: newKey(METALS[tab].prefix), label: '', fineness: '', f1: '1', f2: '1', f3: '0', enWeb: true, enCierre: true,
+      }],
     }))
   }
 
   return (
     <>
+      {/* Si no se han podido leer las fórmulas publicadas, lo que hay en el
+          editor son las de respaldo. Publicar ahora pisaría las buenas. */}
+      {deRespaldo && (
+        <div className="alert error" role="alert">
+          <strong>No se han podido leer las fórmulas publicadas:</strong> la web y el portal calculan
+          con las de respaldo, y son las que ves aquí. No publiques nada hasta revisarlo: guardar ahora
+          pisaría las buenas.
+        </div>
+      )}
       <div className="board__head">
         <div className="segmented" role="tablist" aria-label="Metal">
           {Object.entries(METALS).map(([metal, cfg]) => (
@@ -186,6 +222,7 @@ export function Formulas({ p }) {
           <span className="right">Factor 1</span>
           <span className="right">Factor 2</span>
           <span className="right">Factor 3 €/g</span>
+          <span>Sale en</span>
           {showMargin && <span className="right">Margen</span>}
           <span className="right">€ / gramo</span>
           <span />
@@ -229,6 +266,12 @@ export function Formulas({ p }) {
         <code className="formula">
           € / gramo = (<b>ley</b> ÷ 1000) × <b>fixing</b> €/oz × <b>f1</b> × <b>f2</b> ÷ <b>divisor</b> + <b>f3</b>
         </code>
+        <p className="note">
+          <strong>Sale en</strong> decide dónde aparece cada ley: <strong>Web</strong> es la tabla
+          pública de precios y <strong>Portal</strong>, la ventana de cierre de las tiendas. Una ley
+          que se compra pero no se anuncia (21k, 8k) va solo al portal. El orden de esta tabla es
+          el orden en que salen.
+        </p>
         <p className="note">
           <strong>Factor 1</strong> es el margen comercial y <strong>factor 2</strong> la merma
           y el descuento por quilataje: los dos multiplican, así que lo que descuentan sube y

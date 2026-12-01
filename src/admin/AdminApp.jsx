@@ -2,11 +2,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, AuthError } from './api'
 import { loadPrefs, savePrefs } from './lib/prefs'
 import {
-  METALS, fmtDec, greeting,
+  METALS, fmtDec, greeting, sinceText,
   toDraft, draftToSnapshot, draftErrors, countChanges,
 } from './lib/formulas'
+import { prepararSonido, sonar, notificar } from './lib/avisos'
 import { Resumen } from './views/Resumen'
 import { Clientes } from './views/Clientes'
+import { Mensajes } from './views/Mensajes'
 import { Cierres } from './views/Cierres'
 import { Formulas } from './views/Formulas'
 import { Simulador } from './views/Simulador'
@@ -18,9 +20,10 @@ import { Opciones } from './views/Opciones'
 // ─── Secciones ───────────────────────────────────────────────────────────────
 
 const SECTIONS = [
-  { id: 'resumen',    label: 'Resumen',    title: 'Resumen',                    view: Resumen },
-  { id: 'cierres',    label: 'Cierres',    title: 'Cierres pendientes',         view: Cierres },
+  { id: 'resumen',    label: 'Resumen',    title: 'La web ahora',               view: Resumen },
+  { id: 'cierres',    label: 'Cierres',    title: 'Cierres',                    view: Cierres },
   { id: 'clientes',   label: 'Clientes',   title: 'Altas de clientes',          view: Clientes },
+  { id: 'mensajes',   label: 'Mensajes',   title: 'Mensajes de la web',         view: Mensajes },
   { id: 'formulas',   label: 'Fórmulas',   title: 'Fórmulas de precio',         view: Formulas },
   { id: 'simulador',  label: 'Simulador',  title: 'Simulador de mercado',       view: Simulador },
   { id: 'escenarios', label: 'Escenarios', title: 'Escenarios guardados',       view: Escenarios },
@@ -29,12 +32,21 @@ const SECTIONS = [
   { id: 'opciones',   label: 'Opciones',   title: 'Opciones',                   view: Opciones },
 ]
 
+// El gerente lo ve todo. Administración, solo los cierres y los clientes: las
+// fórmulas y lo que sale de ellas no las ve, y el servidor además se las niega.
+// Sus avisos de cierres viven en la propia sección de Cierres.
+const SECCIONES_ADMINISTRACION = ['cierres', 'clientes', 'mensajes']
+
+const seccionesDe = (user) =>
+  user.rol === 'gerente' ? SECTIONS : SECTIONS.filter(s => SECCIONES_ADMINISTRACION.includes(s.id))
+
 // Iconos dibujados aquí mismo: dos docenas de líneas frente a una dependencia
 // entera, y así no hay ningún recurso externo que la CSP tenga que permitir.
 const PATHS = {
   resumen: 'M3 13h4l2.5-6 3.5 12 2.5-6H21',
   cierres: 'M12 3.2 4.5 7v10L12 20.8 19.5 17V7zM4.5 7 12 10.8 19.5 7M12 10.8v10',
   clientes: 'M3.5 20v-1.4c0-2.2 2.8-3.6 6-3.6s6 1.4 6 3.6V20M9.5 4.4a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7M16.8 11.2a2.6 2.6 0 1 0 0-5.2M20.5 20v-1.3c0-1.1-.5-2-1.3-2.6',
+  mensajes: 'M3.5 6h17v12h-17zM3.5 6.8 12 13l8.5-6.2',
   formulas: 'M4 6h16M4 12h16M4 18h16M9.5 4v16',
   simulador: 'M4 7h7M15 7h5M4 17h3M11 17h9M13 4.5v5M9 14.5v5',
   escenarios: 'M8 4h12v12M4 8h12v12H4z',
@@ -82,9 +94,43 @@ function Ticker({ market }) {
   )
 }
 
+// ─── Cierres por confirmar ───────────────────────────────────────────────────
+//
+// Mientras haya alguno, una franja encima de cualquier sección: cuántos, de
+// quién es el más antiguo y cuánto lleva esperando. Es para quien no ha visto
+// el correo; no se puede cerrar, se va sola cuando no queda ninguno. Cuando
+// entra uno nuevo, se enciende un momento.
+
+function AvisoCierres({ cierres, nuevo, onVer }) {
+  const pendientes = cierres.lista.filter(c => c.estado === 'pendiente')
+  if (!pendientes.length) return null
+
+  const masAntiguo = [...pendientes].sort((a, b) => new Date(a.creadoEn) - new Date(b.creadoEn))[0]
+  const adelantos = pendientes.filter(c => c.modalidad === 'adelanto').length
+  const n = pendientes.length
+
+  return (
+    <div className={`aviso-cierres${nuevo ? ' is-nuevo' : ''}`} role="status">
+      <span className="aviso-cierres__luz" aria-hidden="true" />
+      <p>
+        <b>{n} {n === 1 ? 'cierre pendiente' : 'cierres pendientes'} de confirmar</b>
+        <span>
+          {n === 1 ? '' : 'el más antiguo, '}{masAntiguo.razonSocial}, {sinceText(masAntiguo.creadoEn)}
+        </span>
+        {adelantos > 0 && (
+          <span className="aviso-cierres__adelanto">
+            {adelantos === n && n === 1 ? 'pide adelanto' : `${adelantos} ${adelantos === 1 ? 'pide' : 'piden'} adelanto`}
+          </span>
+        )}
+      </p>
+      <button className="btn small primary" onClick={onVer}>Ver la bandeja</button>
+    </div>
+  )
+}
+
 // ─── Menú de la cuenta ───────────────────────────────────────────────────────
 
-function UserMenu({ user, onGo, onSignOut }) {
+function UserMenu({ user, conOpciones, onGo, onSignOut, onSignOutAll }) {
   const [open, setOpen] = useState(false)
   const box = useRef(null)
 
@@ -118,13 +164,20 @@ function UserMenu({ user, onGo, onSignOut }) {
       {open && (
         <div className="menu" role="menu">
           <span className="menu__head">{greeting()}, {user.name}</span>
-          <button role="menuitem" onClick={() => { setOpen(false); onGo('opciones') }}>Opciones</button>
+          {conOpciones && (
+            <button role="menuitem" onClick={() => { setOpen(false); onGo('opciones') }}>Opciones</button>
+          )}
           <a role="menuitem" href="/" target="_blank" rel="noreferrer" onClick={() => setOpen(false)}>
             Ver la web publicada
           </a>
           <hr />
           <button role="menuitem" className="danger" onClick={() => { setOpen(false); onSignOut() }}>
             Cerrar sesión
+          </button>
+          {/* Para cuando se sospecha que alguien más tiene la contraseña, o tras
+              cambiarla: se cierra también en los demás navegadores. */}
+          <button role="menuitem" className="danger" onClick={() => { setOpen(false); onSignOutAll() }}>
+            Cerrar todas mis sesiones
           </button>
         </div>
       )}
@@ -224,20 +277,25 @@ function Login({ onSuccess }) {
 
 // ─── Panel ───────────────────────────────────────────────────────────────────
 
-function sectionFromHash() {
+function sectionFromHash(secciones) {
   const id = String(window.location.hash || '').replace(/^#\/?/, '')
-  return SECTIONS.some(s => s.id === id) ? id : null
+  return secciones.some(s => s.id === id) ? id : null
 }
 
 function Panel({ user, onSignedOut }) {
+  const esGerente = user.rol === 'gerente'
+  const secciones = useMemo(() => seccionesDe(user), [user])
   const [prefs, setPrefs] = useState(loadPrefs)
-  const [section, setSection] = useState(() => sectionFromHash() || prefs.inicio)
+  const [section, setSection] = useState(() =>
+    sectionFromHash(secciones) ||
+    (secciones.some(s => s.id === prefs.inicio) ? prefs.inicio : secciones[0].id))
   const [draft, setDraft] = useState(null)
   const [baseline, setBaseline] = useState(null)
-  const [docMeta, setDocMeta] = useState({ version: null, updatedAt: null, updatedBy: null, fixingAtPublish: null })
+  const [docMeta, setDocMeta] = useState({ version: null, updatedAt: null, updatedBy: null, fixingAtPublish: null, source: null })
   const [market, setMarket] = useState(null)
   const [series, setSeries] = useState({ days: 30, samples: [], total: 0, loading: false })
   const [clientes, setClientes] = useState({ lista: [], pendientes: 0, cargando: true })
+  const [mensajes, setMensajes] = useState({ lista: [], pendientes: 0, conservarDias: null, cargando: true })
   const [clienteAbierto, setClienteAbierto] = useState(null)
   const [cierres, setCierres] = useState({ lista: [], pendientes: 0, cargando: true })
   const [cierreAbierto, setCierreAbierto] = useState(null)
@@ -262,20 +320,42 @@ function Panel({ user, onSignedOut }) {
   }, [])
 
   useEffect(() => {
-    if (!sectionFromHash()) window.location.replace(`#/${section}`)
+    if (!sectionFromHash(secciones)) window.location.replace(`#/${section}`)
+    // Una sección que no existe, o que esta cuenta no tiene, devuelve a la actual.
     const onHash = () => {
-      const id = sectionFromHash()
+      const id = sectionFromHash(secciones)
       if (id) setSection(id)
+      else window.location.replace(`#/${section}`)
     }
     window.addEventListener('hashchange', onHash)
     return () => window.removeEventListener('hashchange', onHash)
-  }, [section])
+  }, [section, secciones])
 
   // ── Carga ─────────────────────────────────────────────────────────────────
+  // La tarifa del panel lleva todas las leyes, también las que solo salen en el
+  // portal (21k, 8k): las fórmulas comparan lo publicado con el borrador. Si no
+  // responde, vale la pública.
+  const cargarTarifa = useCallback(() => api.tarifa().catch(err => {
+    if (err instanceof AuthError) throw err
+    return api.prices()
+  }), [])
+
   const load = useCallback(async () => {
     setState(s => ({ ...s, loading: true, error: null }))
+    // Sin fórmulas que cargar, basta la tarifa: la usan la cotización de arriba
+    // y el ajuste de los cierres.
+    if (!esGerente) {
+      try {
+        setMarket(await cargarTarifa())
+      } catch (err) {
+        if (handleError(err)) return
+        // Sin cotización se trabaja igual: arriba sale como no disponible.
+      }
+      setState({ loading: false, saving: false, error: null, notice: null })
+      return
+    }
     try {
-      const [doc, prices] = await Promise.all([api.getFormulas(), api.prices().catch(() => null)])
+      const [doc, prices] = await Promise.all([api.getFormulas(), cargarTarifa().catch(() => null)])
       const next = toDraft(doc)
       setDraft(next)
       setBaseline(JSON.stringify(next))
@@ -284,6 +364,9 @@ function Panel({ user, onSignedOut }) {
         updatedAt: doc.updatedAt,
         updatedBy: doc.updatedBy,
         fixingAtPublish: doc.fixingAtPublish ?? null,
+        // 'fallback': no se han podido leer las publicadas y esto son las de
+        // respaldo. Fórmulas y Resumen lo avisan.
+        source: doc.source ?? null,
       })
       setMarket(prices)
       setState({ loading: false, saving: false, error: null, notice: null })
@@ -291,7 +374,7 @@ function Panel({ user, onSignedOut }) {
       if (handleError(err)) return
       setState({ loading: false, saving: false, error: err.message, notice: null })
     }
-  }, [handleError])
+  }, [esGerente, handleError, cargarTarifa])
 
   useEffect(() => { load() }, [load])
 
@@ -321,11 +404,67 @@ function Panel({ user, onSignedOut }) {
 
   useEffect(() => { cargarClientes() }, [cargarClientes])
 
-  const cargarCierres = useCallback(async () => {
-    setCierres(c => ({ ...c, cargando: true }))
+  // Los mensajes de la web, igual: el contador del menú tiene que estar desde
+  // que se entra, y se vuelve a mirar cada minuto por si llega uno nuevo.
+  const cargarMensajes = useCallback(async ({ silencioso = false } = {}) => {
+    if (!silencioso) setMensajes(m => ({ ...m, cargando: true }))
     try {
-      const data = await api.cierres()
-      setCierres({ lista: data.cierres || [], pendientes: data.pendientes || 0, cargando: false })
+      const data = await api.mensajes()
+      setMensajes({
+        lista: data.mensajes || [], pendientes: data.pendientes || 0,
+        conservarDias: data.conservarDias ?? null, cargando: false,
+      })
+    } catch (err) {
+      if (handleError(err)) return
+      setMensajes(m => ({ ...m, cargando: false }))
+    }
+  }, [handleError])
+
+  useEffect(() => {
+    cargarMensajes()
+    const id = setInterval(() => cargarMensajes({ silencioso: true }), 60_000)
+    return () => clearInterval(id)
+  }, [cargarMensajes])
+
+  // La bandeja se vuelve a pedir cada medio minuto, también con el panel en
+  // otra pestaña (el navegador lo espacia solo): es lo que permite avisar de un
+  // cierre nuevo sin que nadie recargue. Las consultas de fondo no pintan el
+  // esqueleto de carga.
+  const conocidos = useRef(null)
+  const [nuevoCierre, setNuevoCierre] = useState(false)
+  const prefsRef = useRef(prefs)
+  prefsRef.current = prefs
+
+  // El mes del histórico que se está mirando. Las pendientes llegan siempre,
+  // sean del mes que sean; la consulta de fondo vuelve a pedir el mismo mes.
+  const mesCierres = useRef(null)
+
+  const cargarCierres = useCallback(async ({ silencioso = false, mes } = {}) => {
+    if (mes !== undefined) mesCierres.current = mes
+    if (!silencioso) setCierres(c => ({ ...c, cargando: true }))
+    try {
+      const data = await api.cierres(mesCierres.current)
+      const lista = data.cierres || []
+      setCierres({ lista, pendientes: data.pendientes || 0, mes: data.mes, meses: data.meses || [], cargando: false })
+
+      // ¿Ha entrado alguno desde la última vez? La primera carga no avisa:
+      // lo que ya estaba al entrar se ve en la franja.
+      const pendientes = lista.filter(c => c.estado === 'pendiente')
+      const nuevos = conocidos.current ? pendientes.filter(c => !conocidos.current.has(c.ref)) : []
+      conocidos.current = new Set(pendientes.map(c => c.ref))
+      if (nuevos.length) {
+        setNuevoCierre(true)
+        if (prefsRef.current.avisoSonido) sonar()
+        if (prefsRef.current.avisoNavegador) {
+          const c = nuevos[0]
+          notificar(
+            nuevos.length === 1 ? `Nuevo cierre · ${c.razonSocial}` : `${nuevos.length} cierres nuevos`,
+            nuevos.length === 1
+              ? `${c.modalidad === 'adelanto' ? 'Pide adelanto' : 'Cerrar metal'} · ${c.ref}. Hay que llamar para confirmarlo.`
+              : 'Hay que llamar para confirmarlos.',
+          )
+        }
+      }
     } catch (err) {
       if (handleError(err)) return
       setCierres(c => ({ ...c, cargando: false }))
@@ -333,6 +472,33 @@ function Panel({ user, onSignedOut }) {
   }, [handleError])
 
   useEffect(() => { cargarCierres() }, [cargarCierres])
+
+  useEffect(() => {
+    prepararSonido()
+    const id = setInterval(() => cargarCierres({ silencioso: true }), 30_000)
+    const alVolver = () => { if (document.visibilityState === 'visible') cargarCierres({ silencioso: true }) }
+    document.addEventListener('visibilitychange', alVolver)
+    return () => {
+      clearInterval(id)
+      document.removeEventListener('visibilitychange', alVolver)
+    }
+  }, [cargarCierres])
+
+  // El destello de «nuevo» dura lo que tarda en verse.
+  useEffect(() => {
+    if (!nuevoCierre) return
+    const t = setTimeout(() => setNuevoCierre(false), 4000)
+    return () => clearTimeout(t)
+  }, [nuevoCierre])
+
+  // En la pestaña del navegador, cuántos hay por confirmar: se ve aunque el
+  // panel esté detrás de otras ventanas.
+  const tituloBase = useRef(document.title)
+  useEffect(() => {
+    const n = cierres.pendientes
+    document.title = n > 0 ? `(${n}) ${tituloBase.current}` : tituloBase.current
+  }, [cierres.pendientes])
+  useEffect(() => () => { document.title = tituloBase.current }, [])
 
   // ── Estado derivado ───────────────────────────────────────────────────────
   const published = useMemo(() => {
@@ -385,9 +551,10 @@ function Panel({ user, onSignedOut }) {
         updatedAt: saved.updatedAt,
         updatedBy: saved.updatedBy,
         fixingAtPublish: saved.fixingAtPublish ?? null,
+        source: 'store',
       })
       setState({ loading: false, saving: false, error: null, notice: 'Cambios publicados en la web.' })
-      api.prices().then(setMarket).catch(() => {})
+      cargarTarifa().then(setMarket).catch(() => {})
     } catch (err) {
       if (handleError(err)) return
       const details = err.payload?.details
@@ -419,9 +586,20 @@ function Panel({ user, onSignedOut }) {
     onSignedOut()
   }
 
-  if (state.loading) return <PanelSkeleton />
+  // Cierra la sesión aquí y en cualquier otro navegador donde se haya entrado
+  // con esta cuenta.
+  const signOutAll = async () => {
+    const aviso = dirty
+      ? 'Tienes cambios sin guardar. Se cerrará la sesión aquí y en cualquier otro navegador donde hayas entrado. ¿Seguir?'
+      : 'Se cerrará la sesión aquí y en cualquier otro navegador donde hayas entrado con tu cuenta. ¿Seguir?'
+    if (!window.confirm(aviso)) return
+    try { await api.logoutTodas() } catch { /* la de aquí se cierra igual */ }
+    onSignedOut()
+  }
 
-  if (!draft) {
+  if (state.loading) return <PanelSkeleton secciones={secciones} />
+
+  if (esGerente && !draft) {
     return (
       <div className="splash">
         <span className="splash__mark">Te Quiero Metales</span>
@@ -431,16 +609,17 @@ function Panel({ user, onSignedOut }) {
     )
   }
 
-  const current = SECTIONS.find(s => s.id === section) || SECTIONS[0]
+  const current = secciones.find(s => s.id === section) || secciones[0]
   const View = current.view
 
   // Todo lo que comparten las secciones viaja en un solo objeto: son vistas de
   // un mismo borrador, no pantallas independientes.
   const panel = {
-    user, prefs, setPrefs,
+    user, esGerente, prefs, setPrefs,
     draft, setDraft, baselineDraft, dirty, changes, allErrors,
     docMeta, market, published, series,
     clientes, cargarClientes, clienteAbierto, abrirCliente: setClienteAbierto,
+    mensajes, cargarMensajes,
     cierres, cargarCierres, cierreAbierto, abrirCierre: setCierreAbierto,
     loadSeries, notify, goTo, handleError, signOut, save, reload: load,
     saving: state.saving,
@@ -455,7 +634,7 @@ function Panel({ user, onSignedOut }) {
         </div>
 
         <nav className="side__nav" aria-label="Secciones">
-          {SECTIONS.map(s => (
+          {secciones.map(s => (
             <button
               key={s.id}
               className={`navlink${s.id === section ? ' active' : ''}`}
@@ -475,24 +654,40 @@ function Panel({ user, onSignedOut }) {
                   {clientes.pendientes}
                 </span>
               )}
+              {s.id === 'mensajes' && mensajes.pendientes > 0 && (
+                <span className="navlink__num" aria-label={`${mensajes.pendientes} mensajes por atender`}>
+                  {mensajes.pendientes}
+                </span>
+              )}
             </button>
           ))}
         </nav>
 
-        <div className="side__foot">
-          <span>Versión publicada</span>
-          <b className="num">{docMeta.version ?? '—'}</b>
-        </div>
+        {esGerente && (
+          <div className="side__foot">
+            <span>Versión publicada</span>
+            <b className="num">{docMeta.version ?? '—'}</b>
+          </div>
+        )}
       </aside>
 
       <div className="app__main">
         <header className="topbar">
           <h1 className="topbar__title">{current.title}</h1>
           <Ticker market={market} />
-          <UserMenu user={user} onGo={goTo} onSignOut={signOut} />
+          <UserMenu
+            user={user}
+            conOpciones={secciones.some(s => s.id === 'opciones')}
+            onGo={goTo}
+            onSignOut={signOut}
+            onSignOutAll={signOutAll}
+          />
         </header>
 
-        <main className="content">
+        <main className={`content${section === 'resumen' ? ' is-web' : ''}`}>
+          {section !== 'cierres' && (
+            <AvisoCierres cierres={cierres} nuevo={nuevoCierre} onVer={() => goTo('cierres')} />
+          )}
           {state.error && section !== 'formulas' && (
             <div className="alert error" role="alert">{state.error}</div>
           )}
@@ -500,7 +695,7 @@ function Panel({ user, onSignedOut }) {
         </main>
       </div>
 
-      <footer className={`actionbar${dirty ? ' dirty' : ''}`}>
+      {esGerente && <footer className={`actionbar${dirty ? ' dirty' : ''}`}>
         <span className="actionbar__state" aria-live="polite">
           <span className="dot" aria-hidden="true" />
           {dirty
@@ -523,7 +718,7 @@ function Panel({ user, onSignedOut }) {
           {state.saving ? 'Publicando…' : 'Guardar y publicar'}
           <span className="kbd" aria-hidden="true">Ctrl S</span>
         </button>
-      </footer>
+      </footer>}
 
       {state.notice && (
         <div className="toast" role="status">
@@ -537,7 +732,7 @@ function Panel({ user, onSignedOut }) {
 
 // Esqueleto de carga: mantiene la forma de la pantalla en vez de dejar un
 // mensaje suelto en mitad de la nada.
-function PanelSkeleton() {
+function PanelSkeleton({ secciones }) {
   return (
     <div className="app">
       <aside className="side">
@@ -546,7 +741,7 @@ function PanelSkeleton() {
           <span className="side__product">Panel</span>
         </div>
         <nav className="side__nav">
-          {SECTIONS.map(s => (
+          {secciones.map(s => (
             <span className="navlink" key={s.id}><Icon name={s.id} />{s.label}</span>
           ))}
         </nav>

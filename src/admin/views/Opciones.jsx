@@ -1,12 +1,19 @@
 import { DEFAULT_PREFS } from '../lib/prefs'
 import { REFRESH_OPTIONS, monthlyCalls, fmtDate, LIMITS } from '../lib/formulas'
+import { InterruptorCierres } from '../components/InterruptorCierres'
 
 // Dos naturalezas distintas en la misma pantalla, y conviene que se note:
 // arriba lo que cambia la web y hay que publicar; abajo lo que solo afecta a
 // cómo se ve el panel en este navegador y tiene efecto al instante.
+//
+// Es una sección del gerente: la cuenta de administración no la tiene. Los
+// avisos de cierres, que les sirven a los dos, están en la propia sección de
+// Cierres.
 
 const SECCIONES = [
   { value: 'resumen', label: 'Resumen' },
+  { value: 'cierres', label: 'Cierres' },
+  { value: 'clientes', label: 'Clientes' },
   { value: 'formulas', label: 'Fórmulas' },
   { value: 'simulador', label: 'Simulador' },
   { value: 'evolucion', label: 'Evolución' },
@@ -14,6 +21,7 @@ const SECCIONES = [
 
 export function Opciones({ p }) {
   const { draft, setDraft, baselineDraft, prefs, setPrefs, user, market, series, signOut } = p
+  const inicio = SECCIONES.some(s => s.value === prefs.inicio) ? prefs.inicio : SECCIONES[0].value
 
   const refreshPending = baselineDraft && draft.refreshSeconds !== baselineDraft.refreshSeconds
   const divisorPending = baselineDraft && String(draft.divisor) !== String(baselineDraft.divisor)
@@ -22,6 +30,10 @@ export function Opciones({ p }) {
 
   return (
     <div className="view">
+      {/* Vale al instante, sin publicar. */}
+      <InterruptorCierres p={p} />
+
+      {/* Se guardan con las fórmulas. */}
       <section className="panel">
         <h3 className="panel__title">Ajustes de la web</h3>
         <p className="note tight">
@@ -89,7 +101,7 @@ export function Opciones({ p }) {
             <select
               id="inicio"
               className="select"
-              value={prefs.inicio}
+              value={inicio}
               onChange={(e) => set('inicio')(e.target.value)}
             >
               {SECCIONES.map(s => <option key={s.value} value={s.value}>{s.label}</option>)}
@@ -153,6 +165,10 @@ export function Opciones({ p }) {
           <div className="stat">
             <dt>Sesión</dt>
             <dd>{user.name} <small>{user.username}</small></dd>
+          </div>
+          <div className="stat">
+            <dt>Acceso</dt>
+            <dd>Gerente <small>todo el panel</small></dd>
           </div>
           <div className="stat">
             <dt>Última consulta al mercado</dt>

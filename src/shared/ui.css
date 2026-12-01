@@ -293,7 +293,16 @@ b, strong { font-weight: 600; }
 }
 .btn:hover:not(:disabled) { border-color: var(--accent); color: var(--accent-deep); }
 .btn:active:not(:disabled) { transform: translateY(1px); box-shadow: none; }
-.btn:disabled { opacity: 0.45; cursor: not-allowed; box-shadow: none; }
+/* Deshabilitado no es «el mismo botón, desvaído»: con la opacidad, el primario
+   quedaba en un turquesa lavado con el texto blanco casi ilegible, y parecía
+   roto más que en espera. Pasa a hundido, con la tinta apagada. */
+.btn:disabled {
+  cursor: not-allowed;
+  box-shadow: none;
+  background: var(--sunken);
+  border-color: var(--line);
+  color: var(--ink-4);
+}
 
 .btn.primary {
   background: var(--accent);
@@ -311,6 +320,13 @@ b, strong { font-weight: 600; }
 }
 
 /* Armado: hay algo sin publicar esperando a este botón. */
+.btn.primary:disabled {
+  background: var(--sunken);
+  border-color: var(--line-strong);
+  color: var(--ink-3);
+  box-shadow: none;
+}
+
 .btn.primary.armed:not(:disabled) {
   box-shadow: var(--shadow-md), inset 0 1px 0 oklch(1 0 0 / 0.14), 0 0 0 3px oklch(0.73 0.10 78 / 0.30);
 }
@@ -322,6 +338,7 @@ b, strong { font-weight: 600; }
   color: var(--ink-2);
 }
 .btn.ghost:hover:not(:disabled) { background: var(--sunken); color: var(--accent-deep); border-color: transparent; }
+.btn.ghost:disabled { background: transparent; border-color: transparent; }
 
 .btn.block { width: 100%; }
 .btn.small { height: 28px; padding: 0 11px; font-size: var(--t-13); }
@@ -344,6 +361,8 @@ b, strong { font-weight: 600; }
 }
 .btn.icon:hover:not(:disabled) { background: var(--sunken); color: var(--ink); border-color: transparent; }
 .btn.icon.danger:hover:not(:disabled) { background: var(--down-tint); color: var(--down); }
+.btn.icon:disabled,
+.btn.add:disabled { color: var(--ink-4); }
 
 .btn.add {
   width: 100%;
@@ -780,6 +799,8 @@ textarea.input {
 .datos > div:last-child { border-bottom: 0; }
 .datos dt { flex: 0 0 190px; color: var(--ink-3); }
 .datos dd { flex: 1; min-width: 0; }
+/* Un dato con varias líneas (varios titulares reales, por ejemplo). */
+.dato-linea { display: block; }
 .datos dd small {
   display: block;
   font-size: var(--t-11);

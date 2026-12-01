@@ -12,6 +12,8 @@ export const DEFAULT_PREFS = {
   confirmarBorrado: true,   // preguntar antes de eliminar una ley
   mostrarMargen: true,      // columna de margen en la tabla de fórmulas
   rangoEvolucion: 30,       // ventana por defecto de la gráfica, en días
+  avisoSonido: true,        // sonar cuando entra un cierre nuevo
+  avisoNavegador: false,    // notificación del navegador (pide permiso al activarla)
 }
 
 export function loadPrefs() {

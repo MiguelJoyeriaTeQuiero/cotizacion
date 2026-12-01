@@ -1,6 +1,15 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { api } from '../api'
-import { fmtDate, sinceText } from '../lib/formulas'
+import { fmtDate, fmtDec, sinceText } from '../lib/formulas'
+
+// Las mismas claves que valida el servidor (validate-cliente.js).
+const CARGOS = {
+  'administrador-unico': 'Administrador único',
+  'administrador-solidario': 'Administrador solidario',
+  'administrador-mancomunado': 'Administrador mancomunado',
+  'consejero-delegado': 'Consejero delegado',
+  apoderado: 'Apoderado',
+}
 
 // Altas de clientes: la cola de revisión y el expediente.
 //
@@ -129,7 +138,7 @@ function CodigoDeAcceso({ cliente, handleError }) {
 function Ficha({ id, onVolver, onCambio, handleError }) {
   const [cliente, setCliente] = useState(null)
   const [nota, setNota] = useState('')
-  const [limites, setLimites] = useState({ porCierre: '', reservaMinutos: '' })
+  const [limites, setLimites] = useState({ porCierre: '' })
   const [estado, setEstado] = useState({ cargando: true, guardando: false, error: null })
 
   const cargar = useCallback(async () => {
@@ -137,10 +146,7 @@ function Ficha({ id, onVolver, onCambio, handleError }) {
     try {
       const data = await api.cliente(id)
       setCliente(data.cliente)
-      setLimites({
-        porCierre: String(data.cliente.limites?.porCierre ?? ''),
-        reservaMinutos: String(data.cliente.limites?.reservaMinutos ?? ''),
-      })
+      setLimites({ porCierre: String(data.cliente.limites?.porCierre ?? '') })
       setEstado({ cargando: false, guardando: false, error: null })
     } catch (err) {
       if (handleError(err)) return
@@ -169,7 +175,7 @@ function Ficha({ id, onVolver, onCambio, handleError }) {
         accion,
         nota,
         limites: accion === 'aprobar'
-          ? { porCierre: Number(limites.porCierre), reservaMinutos: Number(limites.reservaMinutos) }
+          ? { porCierre: Number(limites.porCierre) }
           : undefined,
       })
       setCliente(data.cliente)
@@ -188,7 +194,7 @@ function Ficha({ id, onVolver, onCambio, handleError }) {
       const data = await api.decidirCliente({
         id,
         accion: 'limites',
-        limites: { porCierre: Number(limites.porCierre), reservaMinutos: Number(limites.reservaMinutos) },
+        limites: { porCierre: Number(limites.porCierre) },
       })
       setCliente(data.cliente)
       setEstado({ cargando: false, guardando: false, error: null })
@@ -225,9 +231,22 @@ function Ficha({ id, onVolver, onCambio, handleError }) {
           {empresa.nombreComercial && <div><dt>Nombre comercial</dt><dd>{empresa.nombreComercial}</dd></div>}
           <div><dt>Dirección</dt><dd>{empresa.direccion}, {empresa.cp} {empresa.poblacion} ({empresa.provincia})</dd></div>
           {empresa.iae && <div><dt>Epígrafe de IAE</dt><dd>{empresa.iae}</dd></div>}
+          {empresa.direccionTienda && <div><dt>Tienda</dt><dd>{empresa.direccionTienda}</dd></div>}
+          {empresa.registro && <div><dt>Nº de registro</dt><dd className="ref">{empresa.registro}</dd></div>}
           <div><dt>Contacto</dt><dd>{contacto.persona} · <a href={`tel:${contacto.telefono}`}>{contacto.telefono}</a>{contacto.telefonoTienda ? ` · tienda ${contacto.telefonoTienda}` : ''}</dd></div>
           <div><dt>Correo</dt><dd><a href={`mailto:${contacto.email}`}>{contacto.email}</a></dd></div>
-          <div><dt>Administrador</dt><dd>{titular.nombre} · {titular.dni}</dd></div>
+          {contacto.emailCierres && (
+            <div><dt>Correo de cierres</dt><dd><a href={`mailto:${contacto.emailCierres}`}>{contacto.emailCierres}</a></dd></div>
+          )}
+          <div>
+            <dt>Firma</dt>
+            <dd>
+              {titular.nombre} · <span className="ref">{titular.dni}</span>
+              {titular.cargo
+                ? <> · {CARGOS[titular.cargo] || titular.cargo}</>
+                : <small className="warn">Sin cargo: es un alta anterior, pídeselo.</small>}
+            </dd>
+          </div>
           <div><dt>IBAN</dt><dd className="num">{cobro.iban}</dd></div>
           <div><dt>Solicitud creada</dt><dd>{fmtDate(cliente.creadoEn)}</dd></div>
           <div>
@@ -237,6 +256,47 @@ function Ficha({ id, onVolver, onCambio, handleError }) {
           <div>
             <dt>Condiciones aceptadas</dt>
             <dd>Versión {cliente.condiciones?.version} · {fmtDate(cliente.condiciones?.aceptadoEn)}</dd>
+          </div>
+          <div>
+            <dt>Privacidad aceptada</dt>
+            <dd>
+              {cliente.privacidad
+                ? <>Versión {cliente.privacidad.version} · {fmtDate(cliente.privacidad.aceptadoEn)}</>
+                : <span className="warn">No consta por separado: alta anterior.</span>}
+            </dd>
+          </div>
+        </dl>
+      </section>
+
+      {/* Prevención del blanqueo: quién está detrás y si hay cargos públicos.
+          Las altas anteriores a estos campos no los traen y se marcan para
+          pedirlos con «Pedir documentación». */}
+      <section className="panel">
+        <h3 className="panel__title">Titular real y cargos públicos</h3>
+        <dl className="datos">
+          <div>
+            <dt>Titular real</dt>
+            <dd>
+              {!cliente.titularReal
+                ? <span className="warn">Sin indicar: alta anterior a este dato. Pídeselo.</span>
+                : cliente.titularReal.ninguno
+                  ? 'Declara que ninguna persona supera el 25 %'
+                  : cliente.titularReal.personas.map((p, i) => (
+                    <span className="dato-linea" key={i}>
+                      {p.nombre} · <span className="ref">{p.dni}</span> · <b className="num">{fmtDec(p.porcentaje, 2)} %</b>
+                    </span>
+                  ))}
+            </dd>
+          </div>
+          <div>
+            <dt>Cargo público</dt>
+            <dd>
+              {!cliente.prp
+                ? <span className="warn">Sin indicar: alta anterior a este dato.</span>
+                : cliente.prp.es
+                  ? <><span className="marca is-warn">Sí</span> {cliente.prp.cargo}<small>Hay que aplicar la diligencia reforzada antes de aprobar.</small></>
+                  : 'No'}
+            </dd>
           </div>
         </dl>
       </section>
@@ -295,22 +355,13 @@ function Ficha({ id, onVolver, onCambio, handleError }) {
               onChange={(e) => setLimites(l => ({ ...l, porCierre: e.target.value }))}
             />
           </label>
-          <label className="field-inline">
-            <span>Reserva de precio (min)</span>
-            <input
-              className="input num"
-              inputMode="numeric"
-              value={limites.reservaMinutos}
-              onChange={(e) => setLimites(l => ({ ...l, reservaMinutos: e.target.value }))}
-            />
-          </label>
           <button className="btn small" onClick={guardarLimites} disabled={estado.guardando}>
             Guardar límites
           </button>
         </div>
         <p className="note tight">
-          Cuánto aguanta el precio que se le reserva a este cliente al pedir un cierre, y a
-          partir de qué importe la operación se mira con más calma.
+          A partir de qué importe una operación de este cliente se mira con más calma. El
+          precio que se le reserva al pedir un cierre no caduca: vale hasta que se decide.
         </p>
 
         {estado.error && <div className="alert error" role="alert">{estado.error}</div>}
