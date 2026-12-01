@@ -4,3 +4,5 @@ dist
 .env.local
 .claude/worktrees/
 .claude/settings.local.json
+docs/verification.json
+docs/.verification-*.tmp

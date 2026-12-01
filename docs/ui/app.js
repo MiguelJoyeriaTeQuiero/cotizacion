@@ -1,4 +1,8 @@
 const status = document.getElementById('doc-status')
+document.documentElement.classList.remove('dark-mode')
+for (const link of document.querySelectorAll('.docs-header nav a')) {
+  if (new URL(link.href).pathname === location.pathname) link.setAttribute('aria-current', 'page')
+}
 async function showStatus() {
   try {
     const response = await fetch('/docs/status.json', { cache: 'no-store' })
@@ -28,6 +32,10 @@ if (document.getElementById('swagger-ui')) {
     docExpansion: 'list', defaultModelsExpandDepth: -1, defaultModelExpandDepth: 2,
     showCommonExtensions: true, supportedSubmitMethods: [],
     validatorUrl: null, persistAuthorization: false, withCredentials: false,
+    syntaxHighlight: { activated: true, theme: 'idea' },
+    // El componente de serie sigue prefers-color-scheme al montarse. Docs
+    // comparte el tema claro corporativo; la cabecera propia ya muestra TQM.
+    plugins: [() => ({ components: { DarkModeToggle: () => null, Logo: () => null } })],
     presets: [SwaggerUIBundle.presets.apis, SwaggerUIStandalonePreset],
     layout: 'StandaloneLayout',
   })
@@ -37,9 +45,15 @@ const updates = new EventSource('/docs/events')
 updates.onmessage = event => {
   const result = JSON.parse(event.data)
   if (result.type === 'reload') location.reload()
+  else if (result.type === 'checking') {
+    status.classList.add('pending')
+    status.textContent = result.message
+    dispatchEvent(new Event('verification-start'))
+  }
   else {
     status.classList.add('pending')
     status.textContent = `No se pudo regenerar Swagger. Corrige el contrato: ${result.message}`
+    dispatchEvent(new Event('verification-error'))
   }
 }
 addEventListener('pagehide', () => updates.close())

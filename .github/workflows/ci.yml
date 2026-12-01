@@ -20,5 +20,13 @@ jobs:
       # check no regenera ni aprueba: detecta archivos olvidados en el cambio.
       - run: npm run docs:check
       - run: npm run test:docs
+      - run: npm run docs:verify
+      - name: Conservar informe de verificación
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: verificacion-api
+          path: docs/verification.json
+          if-no-files-found: ignore
       - run: npm test
       - run: npm run build

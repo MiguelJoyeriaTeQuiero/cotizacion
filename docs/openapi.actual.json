@@ -3,7 +3,7 @@
   "info": {
     "title": "TQM · API del alcance actual",
     "version": "0.1.0",
-    "description": "**Contrato revisado frente al código inventariado.**\n\n**Vista del alcance actual: sin endpoints de cierres.** Esta selección documental no aplica un bloqueo de producción.\n\nDocumentación en español de la implementación existente. Los cambios propuestos en la auditoría no se presentan como ya implementados. Todos los ejemplos son sintéticos.\n\n**Autenticación:** cookies HttpOnly `tqm_admin` y `tqm_cliente`, sin Bearer. Las mutaciones requieren `Origin`. Las sesiones se obtienen en la aplicación; el campo Authorize de Swagger no puede establecer una cookie HttpOnly. El explorador local es de consulta: no ejecuta peticiones contra la API.\n\n**Convenciones:** JSON salvo documentos/PDF/CSV; importes EUR y pesos en gramos; fechas ISO 8601 salvo fetchedAt/t/credencialesEn en milisegundos Unix. Un POST puede ofrecer varias acciones: elegir el ejemplo y esquema correspondientes.\n\n[Guía del proyecto, configuración y mantenimiento](/docs/guia) · [Auditoría y límites conocidos](/docs/auditoria) · [Descargar OpenAPI completo](/docs/openapi.json)"
+    "description": "**Contrato revisado frente al código inventariado.**\n\n**Vista del alcance actual: sin endpoints de cierres.** Esta selección documental no aplica un bloqueo de producción.\n\nDocumentación en español de la implementación existente. Los cambios propuestos en la auditoría no se presentan como ya implementados. Todos los ejemplos son sintéticos.\n\n**Autenticación:** cookies HttpOnly `tqm_admin` y `tqm_cliente`, sin Bearer. Las mutaciones requieren `Origin`. Las sesiones se obtienen en la aplicación; el campo Authorize de Swagger no puede establecer una cookie HttpOnly. El explorador local es de consulta: no ejecuta peticiones contra la API.\n\n**Convenciones:** JSON salvo documentos/PDF/CSV; importes EUR y pesos en gramos; fechas ISO 8601 salvo fetchedAt/t/credencialesEn en milisegundos Unix. Un POST puede ofrecer varias acciones: elegir el ejemplo y esquema correspondientes.\n\n[Guía del proyecto, configuración y mantenimiento](/docs/guia) · [Verificación automática de la API](/docs/verificacion) · [Auditoría y límites conocidos](/docs/auditoria) · [Descargar OpenAPI completo](/docs/openapi.json)"
   },
   "servers": [
     {
@@ -48,7 +48,7 @@
         "operationId": "consultarPrecios",
         "summary": "Cotización y precios por ley",
         "security": [],
-        "description": "Devuelve EUR/oz y EUR/g ya calculados, sin f1/f2/f3. Consulta GoldAPI si la caché ha vencido, una sola petición a la vez (turno en Redis); tras un fallo no se reintenta hasta pasados min(refreshSeconds, 60) segundos. Mientras otra petición renueva o se espera tras un fallo, entrega la caché, con stale=false solo si no supera la frecuencia en más de 10 segundos. En caída entrega el último dato o fixing de emergencia con stale=true. Puede responder 200 con respaldo; comprobar stale y fetchedAt. Registra muestras cuando el mercado está vigente. Los precios públicos no están vinculados a una reserva de cierre.",
+        "description": "Devuelve EUR/oz y EUR/g ya calculados, sin f1/f2/f3. Consulta GoldAPI si la caché ha vencido, una sola petición a la vez (turno en Redis); tras un fallo no se reintenta hasta pasados min(refreshSeconds, 60) segundos. Mientras otra petición renueva o se espera tras un fallo, entrega la caché, con stale=false solo si no supera la frecuencia en más de 10 segundos. En caída entrega el último dato o fixing de emergencia con stale=true. Puede responder 200 con respaldo; comprobar stale y fetchedAt. Registra muestras cuando el mercado está vigente. Los precios públicos no están vinculados a una reserva de cierre. Solo incluye las leyes con enWeb (sin la marca, todas); las que se compran sin anunciarse, como 21k u 8k, las ve la tienda aprobada en GET /api/cierres?vista=tarifa. Las marcas enWeb/enCierre no se publican. La muestra para la gráfica del panel guarda todas las leyes.",
         "responses": {
           "200": {
             "description": "Precios calculados.",
@@ -73,6 +73,7 @@
                       "stale": false,
                       "refreshSeconds": 60,
                       "formulasVersion": 2,
+                      "formulasRespaldo": false,
                       "gold": [
                         {
                           "key": "au18",
@@ -106,6 +107,7 @@
                       "stale": true,
                       "refreshSeconds": 60,
                       "formulasVersion": 2,
+                      "formulasRespaldo": false,
                       "gold": [
                         {
                           "key": "au18",
@@ -216,7 +218,7 @@
         "operationId": "entrarAdmin",
         "summary": "Iniciar sesión administrativa",
         "security": [],
-        "description": "20 fallos por IP en 15 minutos según el limitador actual. El éxito limpia ese contador. Sesión de 12 horas absolutas y 45 minutos de inactividad. Devuelve cookie, no un token Bearer. El modo de desarrollo puede proporcionar una cuenta local si no se configura ninguna.",
+        "description": "Dos frenos en 15 minutos: 20 fallos por IP y 10 por cuenta (por huella del usuario, también si no existe, para no revelar cuáles existen). Con 10 fallos la cuenta no admite contraseña durante 15 minutos, aunque llegue la buena. Entrar bien solo pone a cero el contador de la propia cuenta, nunca el de la IP. Si se entra con una contraseña distinta de la última vez (por ejemplo, tras cambiarla en Vercel), se cierran todas las sesiones anteriores de esa cuenta; para detectarlo se guarda una huella scrypt con sal, nunca la contraseña. Las sesiones abiertas con la contraseña anterior siguen valiendo hasta ese primer acceso o hasta «Cerrar todas mis sesiones». Sesión de 12 horas absolutas y 45 minutos de inactividad. Devuelve cookie, no un token Bearer, y el papel de la cuenta: gerente (todo el panel) o administracion (solo cierres y clientes; sin fórmulas, historial, escenarios ni series). Una cuenta configurada con un papel desconocido no existe a efectos de acceso. El modo de desarrollo puede proporcionar una cuenta local si no se configura ninguna.",
         "parameters": [
           {
             "name": "Origin",
@@ -258,11 +260,22 @@
                 },
                 "examples": {
                   "sesion": {
-                    "summary": "Usuario administrativo",
+                    "summary": "Cuenta de gerente",
                     "value": {
                       "user": {
                         "username": "operador",
-                        "name": "Operador de ejemplo"
+                        "name": "Operador de ejemplo",
+                        "rol": "gerente"
+                      }
+                    }
+                  },
+                  "administracion": {
+                    "summary": "Cuenta de administración",
+                    "value": {
+                      "user": {
+                        "username": "administracion",
+                        "name": "Administración de ejemplo",
+                        "rol": "administracion"
                       }
                     }
                   }
@@ -410,7 +423,7 @@
         "operationId": "salirAdmin",
         "summary": "Cerrar sesión administrativa",
         "security": [],
-        "description": "Acepta ausencia de sesión: elimina la cookie y solicita borrado del token si existe. Requiere Origin incluso sin sesión.",
+        "description": "Acepta ausencia de sesión: elimina la cookie y solicita borrado del token si existe. Requiere Origin incluso sin sesión. Con { todas: true } y una sesión válida, cierra además todas las sesiones abiertas de esa cuenta en cualquier navegador (sube su generación) y responde todas=true; sin sesión válida se comporta como un cierre normal. Cuerpo opcional, hasta 1 KiB.",
         "parameters": [
           {
             "name": "Origin",
@@ -423,19 +436,48 @@
             "example": "http://localhost:3000"
           }
         ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SalirAdmin"
+              },
+              "examples": {
+                "una": {
+                  "summary": "Solo esta sesión",
+                  "value": {}
+                },
+                "todas": {
+                  "summary": "Todas las sesiones de la cuenta",
+                  "value": {
+                    "todas": true
+                  }
+                }
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Cookie expirada.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Ok"
+                  "$ref": "#/components/schemas/SalidaAdmin"
                 },
                 "examples": {
                   "ok": {
                     "summary": "Resultado",
                     "value": {
                       "ok": true
+                    }
+                  },
+                  "todas": {
+                    "summary": "Todas cerradas",
+                    "value": {
+                      "ok": true,
+                      "todas": true
                     }
                   }
                 }
@@ -510,7 +552,7 @@
             "AdminCookie": []
           }
         ],
-        "description": "Valida la existencia actual del usuario y renueva la caducidad por inactividad sin superar el límite absoluto.",
+        "description": "Valida la existencia actual del usuario y renueva la caducidad por inactividad sin superar el límite absoluto. El papel se lee de la configuración en cada petición, no de la sesión: un cambio de papel vale desde la siguiente.",
         "responses": {
           "200": {
             "description": "Usuario identificado.",
@@ -582,7 +624,7 @@
             "AdminCookie": []
           }
         ],
-        "description": "Incluye factores comerciales privados, revisión y origen store/defaults/fallback. El respaldo es comportamiento actual; no significa que la lectura del almacén haya sido satisfactoria.",
+        "description": "Incluye factores comerciales privados, revisión y origen store/defaults/fallback. El respaldo es comportamiento actual; no significa que la lectura del almacén haya sido satisfactoria. Solo el papel gerente: una cuenta de administración recibe 403.",
         "responses": {
           "200": {
             "description": "Documento vigente o de respaldo.",
@@ -604,7 +646,9 @@
                           "fineness": 750,
                           "f1": 1,
                           "f2": 1,
-                          "f3": 0
+                          "f3": 0,
+                          "enWeb": true,
+                          "enCierre": true
                         }
                       ],
                       "silver": [
@@ -614,7 +658,9 @@
                           "fineness": 925,
                           "f1": 1,
                           "f2": 1,
-                          "f3": 0
+                          "f3": 0,
+                          "enWeb": true,
+                          "enCierre": true
                         }
                       ],
                       "version": 2,
@@ -650,6 +696,24 @@
               }
             }
           },
+          "403": {
+            "description": "Origen o permiso no permitido.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "error": {
+                    "summary": "Ejemplo de error",
+                    "value": {
+                      "error": "Origen o permiso no permitido."
+                    }
+                  }
+                }
+              }
+            }
+          },
           "405": {
             "description": "Método no permitido.",
             "content": {
@@ -679,6 +743,9 @@
         },
         "x-audit-findings": [
           "INT-05"
+        ],
+        "x-roles": [
+          "gerente"
         ]
       },
       "put": {
@@ -693,7 +760,7 @@
             "AdminCookie": []
           }
         ],
-        "description": "Valida tabla de oro/plata, escribe versión e historial. expectedVersion es opcional en el código actual y su comprobación no es atómica. Las leyes deben ser únicas por metal. No hay PATCH: se envían las dos tablas completas.",
+        "description": "Valida tabla de oro/plata, escribe versión e historial. expectedVersion es opcional en el código actual y su comprobación no es atómica. Las leyes deben ser únicas por metal. No hay PATCH: se envían las dos tablas completas. Cada ley admite enWeb (sale en la web pública) y enCierre (se puede cerrar desde el portal); si no llegan valen true, y cualquier valor que no sea booleano es 422. El orden de la tabla es el orden en que salen en la web y en la ventana de cierre. Solo el papel gerente: una cuenta de administración recibe 403.",
         "parameters": [
           {
             "name": "Origin",
@@ -726,7 +793,9 @@
                         "fineness": 750,
                         "f1": 1,
                         "f2": 1,
-                        "f3": 0
+                        "f3": 0,
+                        "enWeb": true,
+                        "enCierre": true
                       }
                     ],
                     "silver": [
@@ -736,7 +805,9 @@
                         "fineness": 925,
                         "f1": 1,
                         "f2": 1,
-                        "f3": 0
+                        "f3": 0,
+                        "enWeb": true,
+                        "enCierre": true
                       }
                     ],
                     "expectedVersion": 1
@@ -912,6 +983,9 @@
         },
         "x-audit-findings": [
           "INT-01"
+        ],
+        "x-roles": [
+          "gerente"
         ]
       }
     },
@@ -928,7 +1002,7 @@
             "AdminCookie": []
           }
         ],
-        "description": "Hasta 50 entradas, recientes primero, con autor, IP, fixing y snapshot. Un fallo de lectura puede producir lista vacía en el código actual. Para restaurar se publica el snapshot mediante PUT /api/admin/formulas; no hay endpoint específico de rollback.",
+        "description": "Hasta 50 entradas, recientes primero, con autor, IP, fixing y snapshot. Un fallo de lectura puede producir lista vacía en el código actual. Para restaurar se publica el snapshot mediante PUT /api/admin/formulas; no hay endpoint específico de rollback. Solo el papel gerente: una cuenta de administración recibe 403.",
         "responses": {
           "200": {
             "description": "Historial disponible.",
@@ -966,6 +1040,24 @@
               }
             }
           },
+          "403": {
+            "description": "Origen o permiso no permitido.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "error": {
+                    "summary": "Ejemplo de error",
+                    "value": {
+                      "error": "Origen o permiso no permitido."
+                    }
+                  }
+                }
+              }
+            }
+          },
           "405": {
             "description": "Método no permitido.",
             "content": {
@@ -996,6 +1088,9 @@
         "x-audit-findings": [
           "ARQ-07",
           "ARQ-08"
+        ],
+        "x-roles": [
+          "gerente"
         ]
       }
     },
@@ -1012,7 +1107,7 @@
             "AdminCookie": []
           }
         ],
-        "description": "Sin fecha: ventanas 7, 30 o 90 días; cualquier otra entrada usa 30. Filtra y ordena cronológicamente hasta 1.000 muestras almacenadas y devuelve como máximo 240 por muestreo. total cuenta todas las muestras almacenadas, antes del filtro. El histórico se alimenta del tráfico a prices: como mucho una muestra por hora y solo cuando alguien la pide. Con fecha (AAAA-MM-DD, de 2020 a hoy en Canarias; se ignora days): media aritmética de lo publicado ese día de 7:00 a 17:00, hora de Canarias, con mínimo, máximo y número de registros de la cotización y del EUR/g de cada ley. No pondera por tiempo: si hay horas sin visitas, pesan más las que tienen registro. Se calcula con las muestras por hora mientras las conservan enteras y, después, con un resumen diario sin caducidad (tqm:prices:dia:AAAA-MM-DD) que prices actualiza con cada muestra. Fines de semana se calculan igual y se marcan con laborable=false. Fecha mal formada, inexistente o futura: 400. La primera lectura de cualquiera de los dos modos resume una sola vez los días que las muestras ya tenían enteros.",
+        "description": "Sin fecha: ventanas 7, 30 o 90 días; cualquier otra entrada usa 30. Filtra y ordena cronológicamente hasta 1.000 muestras almacenadas y devuelve como máximo 240 por muestreo. total cuenta todas las muestras almacenadas, antes del filtro. El histórico se alimenta del tráfico a prices: como mucho una muestra por hora y solo cuando alguien la pide. Con fecha (AAAA-MM-DD, de 2020 a hoy en Canarias; se ignora days): media aritmética de lo publicado ese día de 7:00 a 17:00, hora de Canarias, la misma ventana que el horario de cierres, con mínimo, máximo y número de registros de la cotización y del EUR/g de cada ley. No pondera por tiempo: si hay horas sin visitas, pesan más las que tienen registro. Se calcula con las muestras por hora mientras las conservan enteras y, después, con un resumen diario sin caducidad (tqm:prices:dia:AAAA-MM-DD) que prices actualiza con cada muestra. Fines de semana y festivos se calculan igual y se marcan con laborable=false. Fecha mal formada, inexistente o futura: 400. La primera lectura de cualquiera de los dos modos resume una sola vez los días que las muestras ya tenían enteros. Solo el papel gerente: una cuenta de administración recibe 403.",
         "parameters": [
           {
             "name": "days",
@@ -1175,6 +1270,24 @@
               }
             }
           },
+          "403": {
+            "description": "Origen o permiso no permitido.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "error": {
+                    "summary": "Ejemplo de error",
+                    "value": {
+                      "error": "Origen o permiso no permitido."
+                    }
+                  }
+                }
+              }
+            }
+          },
           "405": {
             "description": "Método no permitido.",
             "content": {
@@ -1204,6 +1317,9 @@
         },
         "x-audit-findings": [
           "ARQ-07"
+        ],
+        "x-roles": [
+          "gerente"
         ]
       }
     },
@@ -1220,7 +1336,7 @@
             "AdminCookie": []
           }
         ],
-        "description": "Hasta 12 borradores con nombre. Guardar un escenario no modifica los precios públicos.",
+        "description": "Hasta 12 borradores con nombre. Guardar un escenario no modifica los precios públicos. Solo el papel gerente: una cuenta de administración recibe 403.",
         "responses": {
           "200": {
             "description": "Escenarios guardados.",
@@ -1259,6 +1375,24 @@
               }
             }
           },
+          "403": {
+            "description": "Origen o permiso no permitido.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "error": {
+                    "summary": "Ejemplo de error",
+                    "value": {
+                      "error": "Origen o permiso no permitido."
+                    }
+                  }
+                }
+              }
+            }
+          },
           "405": {
             "description": "Método no permitido.",
             "content": {
@@ -1285,7 +1419,10 @@
               }
             }
           }
-        }
+        },
+        "x-roles": [
+          "gerente"
+        ]
       },
       "put": {
         "x-source-file": "api/admin/scenarios.js",
@@ -1299,7 +1436,7 @@
             "AdminCookie": []
           }
         ],
-        "description": "El mismo nombre reemplaza el escenario anterior. Un nombre nuevo se coloca primero; si se supera el máximo, el escenario más antiguo se descarta. No se devuelve conflicto por alcanzar el máximo.",
+        "description": "El mismo nombre reemplaza el escenario anterior. Un nombre nuevo se coloca primero; si se supera el máximo, el escenario más antiguo se descarta. No se devuelve conflicto por alcanzar el máximo. Solo el papel gerente: una cuenta de administración recibe 403.",
         "parameters": [
           {
             "name": "Origin",
@@ -1334,7 +1471,9 @@
                           "fineness": 750,
                           "f1": 1,
                           "f2": 1,
-                          "f3": 0
+                          "f3": 0,
+                          "enWeb": true,
+                          "enCierre": true
                         }
                       ],
                       "silver": [
@@ -1344,7 +1483,9 @@
                           "fineness": 925,
                           "f1": 1,
                           "f2": 1,
-                          "f3": 0
+                          "f3": 0,
+                          "enWeb": true,
+                          "enCierre": true
                         }
                       ]
                     }
@@ -1499,7 +1640,10 @@
               }
             }
           }
-        }
+        },
+        "x-roles": [
+          "gerente"
+        ]
       },
       "delete": {
         "x-source-file": "api/admin/scenarios.js",
@@ -1513,7 +1657,7 @@
             "AdminCookie": []
           }
         ],
-        "description": "DELETE con cuerpo JSON. Si el nombre no existe, devuelve la lista sin cambios.",
+        "description": "DELETE con cuerpo JSON. Si el nombre no existe, devuelve la lista sin cambios. Solo el papel gerente: una cuenta de administración recibe 403.",
         "parameters": [
           {
             "name": "Origin",
@@ -1689,7 +1833,10 @@
               }
             }
           }
-        }
+        },
+        "x-roles": [
+          "gerente"
+        ]
       }
     },
     "/api/admin/clientes": {
@@ -1699,13 +1846,13 @@
           "Clientes y documentación"
         ],
         "operationId": "consultarClientes",
-        "summary": "Listar clientes, abrir expediente o leer documento",
+        "summary": "Listar clientes, abrir expediente, leer documento o ver mensajes de la web",
         "security": [
           {
             "AdminCookie": []
           }
         ],
-        "description": "Tres variantes en una ruta: sin id devuelve índice; con id devuelve expediente sin password; con id y doc transmite el archivo privado. estado solo filtra la lista y un estado desconocido no la filtra. pendientes se calcula antes del filtro. La lista actual incluye expedientes aún no enviados. Un doc sin id no activa la descarga.",
+        "description": "Accesible a los dos papeles del personal (gerente y administracion). Tres variantes en una ruta: sin id devuelve índice; con id devuelve expediente sin password; con id y doc transmite el archivo privado. Además, los mensajes del formulario de contacto de la web: vista=mensajes devuelve la lista de los últimos 6 meses y mensaje=ID uno entero (la privacidad sin la IP); una vista desconocida devuelve 400 y un mensaje que no está o ya caducó, 404. Van en esta ruta porque el proyecto está en el tope de funciones de su plan de Vercel. Antes de leer un archivo se valida su pertenencia al cliente del expediente y, en Blob, la coincidencia de ruta/URL con los metadatos del almacén configurado. Una referencia antigua inconsistente o un archivo no disponible devuelve 404 sin transmitir contenido. estado solo filtra la lista y un estado desconocido no la filtra. pendientes se calcula antes del filtro. La lista actual incluye expedientes aún no enviados. Un doc sin id no activa la descarga.",
         "parameters": [
           {
             "name": "id",
@@ -1739,11 +1886,32 @@
                 "rechazado"
               ]
             }
+          },
+          {
+            "name": "vista",
+            "in": "query",
+            "required": false,
+            "description": "mensajes: los mensajes de la web. Otro valor devuelve 400.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "mensajes"
+              ]
+            }
+          },
+          {
+            "name": "mensaje",
+            "in": "query",
+            "required": false,
+            "description": "Identificador de un mensaje de la web.",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "Lista, expediente o archivo binario según parámetros.",
+            "description": "Lista, expediente, archivo binario o mensajes de la web según parámetros.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1753,8 +1921,65 @@
                     },
                     {
                       "$ref": "#/components/schemas/RespuestaClienteAdmin"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Mensajes"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RespuestaMensaje"
                     }
                   ]
+                },
+                "examples": {
+                  "mensajes": {
+                    "summary": "Mensajes de la web (sintéticos)",
+                    "value": {
+                      "mensajes": [
+                        {
+                          "id": "msg_ejemplo0001",
+                          "creadoEn": "2026-11-24T10:15:00.000Z",
+                          "nombre": "Persona de Ejemplo",
+                          "empresa": "Joyería Ejemplo",
+                          "telefono": "922 000 000",
+                          "email": "persona@example.test",
+                          "destino": "contabilidad@tequierometales.com",
+                          "extracto": "Tengo unos 200 g de oro de 18k para fundir.",
+                          "correo": {
+                            "enviado": true
+                          },
+                          "atendido": false
+                        }
+                      ],
+                      "pendientes": 1,
+                      "conservarDias": 183
+                    }
+                  },
+                  "mensaje": {
+                    "summary": "Un mensaje entero (sintético)",
+                    "value": {
+                      "mensaje": {
+                        "id": "msg_ejemplo0001",
+                        "creadoEn": "2026-11-24T10:15:00.000Z",
+                        "nombre": "Persona de Ejemplo",
+                        "empresa": "Joyería Ejemplo",
+                        "telefono": "922 000 000",
+                        "email": "persona@example.test",
+                        "mensaje": "Tengo unos 200 g de oro de 18k para fundir.",
+                        "destino": "contabilidad@tequierometales.com",
+                        "privacidad": {
+                          "version": "2026-10",
+                          "aceptadoEn": "2026-11-24T10:15:00.000Z"
+                        },
+                        "correo": {
+                          "enviado": true,
+                          "at": "2026-11-24T10:15:01.000Z"
+                        },
+                        "atendido": false,
+                        "atendidoEn": null,
+                        "atendidoPor": null
+                      }
+                    }
+                  }
                 }
               },
               "application/pdf": {
@@ -1800,6 +2025,24 @@
                   "type": "string"
                 },
                 "description": "Para archivos: default-src none y sandbox."
+              }
+            }
+          },
+          "400": {
+            "description": "Petición no válida o acción no reconocida.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "error": {
+                    "summary": "Ejemplo de error",
+                    "value": {
+                      "error": "Petición no válida o acción no reconocida."
+                    }
+                  }
+                }
               }
             }
           },
@@ -1867,7 +2110,6 @@
           }
         },
         "x-audit-findings": [
-          "INT-02",
           "ARQ-08"
         ]
       },
@@ -1877,19 +2119,20 @@
           "Clientes y documentación"
         ],
         "operationId": "gestionarCliente",
-        "summary": "Decidir expediente, ajustar límites o emitir recuperación",
+        "summary": "Decidir expediente, ajustar límites, emitir recuperación o marcar un mensaje",
         "security": [
           {
             "AdminCookie": []
           }
         ],
-        "description": "| accion | Resultado | Condición |\n|---|---|---|\n| aprobar | Estado aprobado | Nota se vacía |\n| documentacion | Solicita documentos | nota obligatoria |\n| rechazar | Estado rechazado | nota obligatoria |\n| limites | Actualiza límites válidos | Al menos uno válido; destinado a cierres aplazados |\n| clave | Devuelve código de 60 minutos | Debe verificarse la identidad por el procedimiento interno |\n\nEl código actual permite decidir desde cualquier estado; no presupone transiciones adicionales. La nota se trunca a 400 caracteres.",
+        "description": "Los dos papeles del personal (gerente y administracion).\n\n| accion | Resultado | Condición |\n|---|---|---|\n| aprobar | Estado aprobado | Nota se vacía |\n| documentacion | Solicita documentos | nota obligatoria |\n| rechazar | Estado rechazado | nota obligatoria |\n| limites | Actualiza límites válidos | Al menos uno válido; destinado a cierres aplazados |\n| clave | Devuelve código de 60 minutos | Debe verificarse la identidad por el procedimiento interno |\n| mensaje | Marca un mensaje de la web como atendido o lo devuelve a pendiente | id del mensaje y atendido booleano; 404 si ya no está |\n\nmensaje no toca ninguna ficha de cliente: apunta quién y cuándo, con el turno del mensaje, y conserva la fecha en que caduca. El código actual permite decidir desde cualquier estado; no presupone transiciones adicionales. La nota se trunca a 400 caracteres. Cada cambio se aplica con el turno de la ficha puesto y sobre lo último guardado; si otra petición la está guardando en ese instante, 409 con codigo=ocupado. clave invalida el código anterior de la tienda: solo vale el último.",
         "x-actions": [
           "aprobar",
           "documentacion",
           "rechazar",
           "limites",
-          "clave"
+          "clave",
+          "mensaje"
         ],
         "parameters": [
           {
@@ -1923,6 +2166,9 @@
                   },
                   {
                     "$ref": "#/components/schemas/GenerarCodigo"
+                  },
+                  {
+                    "$ref": "#/components/schemas/MarcarMensaje"
                   }
                 ],
                 "discriminator": {
@@ -1932,7 +2178,8 @@
                     "documentacion": "#/components/schemas/PedirDocumentacion",
                     "rechazar": "#/components/schemas/RechazarCliente",
                     "limites": "#/components/schemas/CambiarLimites",
-                    "clave": "#/components/schemas/GenerarCodigo"
+                    "clave": "#/components/schemas/GenerarCodigo",
+                    "mensaje": "#/components/schemas/MarcarMensaje"
                   }
                 }
               },
@@ -1966,8 +2213,7 @@
                     "accion": "limites",
                     "id": "cli_ejemplo01",
                     "limites": {
-                      "porCierre": 5000,
-                      "reservaMinutos": 60
+                      "porCierre": 5000
                     }
                   }
                 },
@@ -1977,6 +2223,14 @@
                     "accion": "clave",
                     "id": "cli_ejemplo01"
                   }
+                },
+                "mensaje": {
+                  "summary": "Marcar un mensaje como atendido",
+                  "value": {
+                    "accion": "mensaje",
+                    "id": "msg_ejemplo0001",
+                    "atendido": true
+                  }
                 }
               }
             }
@@ -1984,7 +2238,7 @@
         },
         "responses": {
           "200": {
-            "description": "Expediente actualizado o código visible una vez.",
+            "description": "Expediente actualizado, código visible una vez o mensaje marcado.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1994,6 +2248,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/CodigoGenerado"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RespuestaMensaje"
                     }
                   ]
                 }
@@ -2098,6 +2355,24 @@
               }
             }
           },
+          "409": {
+            "description": "Conflicto de estado, versión, duplicidad o límite del expediente.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "error": {
+                    "summary": "Ejemplo de error",
+                    "value": {
+                      "error": "Conflicto de estado, versión, duplicidad o límite del expediente."
+                    }
+                  }
+                }
+              }
+            }
+          },
           "422": {
             "description": "Validación de datos fallida.",
             "content": {
@@ -2116,11 +2391,7 @@
               }
             }
           }
-        },
-        "x-audit-findings": [
-          "SEC-03",
-          "INT-02"
-        ]
+        }
       }
     },
     "/api/portal/cuenta": {
@@ -2162,25 +2433,42 @@
                           "poblacion": "Santa Cruz de Tenerife",
                           "provincia": "Santa Cruz de Tenerife",
                           "cp": "38001",
-                          "iae": "491.1"
+                          "iae": "491.1",
+                          "direccionTienda": "",
+                          "registro": ""
                         },
                         "contacto": {
                           "persona": "Persona de ejemplo",
                           "telefono": "+34922000000",
                           "telefonoTienda": "",
-                          "email": "tienda@example.test"
+                          "email": "tienda@example.test",
+                          "emailCierres": ""
                         },
                         "titular": {
                           "nombre": "Persona de ejemplo",
-                          "dni": "00000000T"
+                          "dni": "00000000T",
+                          "cargo": "administrador-unico"
+                        },
+                        "titularReal": {
+                          "ninguno": false,
+                          "personas": [
+                            {
+                              "nombre": "Persona de ejemplo",
+                              "dni": "00000000T",
+                              "porcentaje": 60
+                            }
+                          ]
+                        },
+                        "prp": {
+                          "es": false,
+                          "cargo": ""
                         },
                         "cobro": {
                           "iban": "ES9121000418450200051332"
                         },
                         "documentos": [],
                         "limites": {
-                          "porCierre": 5000,
-                          "reservaMinutos": 60
+                          "porCierre": 5000
                         },
                         "creadoEn": "2026-09-17T09:00:00.000Z"
                       },
@@ -2243,14 +2531,14 @@
           "Cuenta del portal"
         ],
         "operationId": "gestionarCuenta",
-        "summary": "Alta, acceso, recuperación, revisión y salida",
+        "summary": "Alta, acceso, recuperación, revisión, salida y contacto",
         "security": [
           {},
           {
             "PortalCookie": []
           }
         ],
-        "description": "| accion | Sesión previa | Éxito | Cuota actual |\n|---|---|---|---|\n| alta | No | 201, crea sesión | 5 altas/hora/IP; conflictos no consumen |\n| entrar | No | 200, crea sesión | 20 fallos/15 min/IP |\n| salir | No obligatoria | 200, expira cookie | — |\n| olvide | No | 200 genérico | 5/hora/IP |\n| restablecer | Código válido | 200, cambia clave y crea sesión | 20/hora/IP |\n| enviar | Sí | 200, vuelve a pendiente | Al menos un documento; no aprobado |\n| demo | No, solo desarrollo | 200, crea/modifica cuenta aprobada | Sin cuota; no abre sesión |\n\nSesión cliente: 30 días absolutos y 12 horas de inactividad. olvide devuelve ok aunque no exista el correo o el proveedor no envíe el mensaje; la emisión asistida del código se hace desde administración. Los límites, revocación y consumo de códigos tienen incidencias abiertas en la auditoría.",
+        "description": "| accion | Sesión previa | Éxito | Cuota actual |\n|---|---|---|---|\n| alta | No | 201, crea sesión | 5 altas/hora/IP; conflictos no consumen |\n| entrar | No | 200, crea sesión | 20 fallos/15 min/IP y 10 fallos/15 min/cuenta; entrar bien solo limpia la cuenta |\n| salir | No obligatoria | 200, expira cookie | — |\n| olvide | No | 200 genérico | 5/hora/IP |\n| restablecer | Código válido | 200, cambia clave y crea sesión | 20/hora/IP |\n| enviar | Sí | 200, vuelve a pendiente | Al menos un documento; no aprobado |\n| demo | No, solo desarrollo | 200, crea/modifica cuenta aprobada | Sin cuota; no abre sesión |\n| contacto | No | 200, mensaje guardado y enviado | 5/hora/IP; los rechazados no cuentan |\n\n**contacto** es el formulario «Envíanos un mensaje» de la web pública. Exige la casilla de privacidad (privacidad=true) y un destino de los buzones publicados. Guarda el mensaje 6 meses (caduca solo) para el panel, con la versión, fecha e IP de la aceptación, y lo manda por correo al destino con «responder a» quien escribe. Responde 200 si al menos una de las dos cosas sale: sin proveedor de correo queda solo en el panel, con el fallo apuntado. Si fallan las dos, 503 con el teléfono y el correo para contactar. El campo trampa web relleno devuelve 200 sin hacer nada. Lo que se escribe se limpia de caracteres de control; el correo va en texto plano.\n\nSesión cliente: 30 días absolutos y 12 horas de inactividad. olvide devuelve ok aunque no exista el correo o el proveedor no envíe el mensaje; el enlace del correo lleva siempre la dirección fija de la web (APP_ORIGIN, o la oficial en producción), nunca la de la petición; la emisión asistida del código se hace desde administración.\n\n**alta** exige además: cargo de quien firma (titular.cargo), titular real (titularReal: ninguno=true o de 1 a 4 personas con más del 25 %), declaración de cargo público (prp.es, y prp.cargo si es true) y privacidad=true, aceptada aparte de las condiciones; guarda versión, fecha e IP de cada aceptación. Son opcionales empresa.direccionTienda, empresa.registro y contacto.emailCierres (a donde van los resúmenes de cierre). Los expedientes anteriores no traen titularReal ni prp: llegan como null. La lista definitiva de datos la valida la asesoría. Recuperación: el código es de un solo uso de verdad (solo sigue la petición que consigue borrarlo), solo vale el último pedido o generado por TQM, y ninguno anterior a un cambio de contraseña; cambiarla cierra además las sesiones abiertas del portal. Alta: el correo y el CIF se reservan de forma única antes de crear la ficha, así que de dos altas simultáneas con el mismo correo entra una y la otra recibe 409. enviar se comprueba sobre la ficha al día, con su turno; si otra petición la está guardando, 409 con codigo=ocupado.",
         "x-actions": [
           "alta",
           "entrar",
@@ -2258,7 +2546,8 @@
           "olvide",
           "restablecer",
           "enviar",
-          "demo"
+          "demo",
+          "contacto"
         ],
         "parameters": [
           {
@@ -2298,6 +2587,9 @@
                   },
                   {
                     "$ref": "#/components/schemas/Demo"
+                  },
+                  {
+                    "$ref": "#/components/schemas/ContactoWeb"
                   }
                 ],
                 "discriminator": {
@@ -2309,7 +2601,8 @@
                     "olvide": "#/components/schemas/Olvide",
                     "restablecer": "#/components/schemas/Restablecer",
                     "enviar": "#/components/schemas/EnviarSolicitud",
-                    "demo": "#/components/schemas/Demo"
+                    "demo": "#/components/schemas/Demo",
+                    "contacto": "#/components/schemas/ContactoWeb"
                   }
                 }
               },
@@ -2326,23 +2619,40 @@
                       "poblacion": "Santa Cruz de Tenerife",
                       "provincia": "Santa Cruz de Tenerife",
                       "cp": "38001",
-                      "iae": "491.1"
+                      "iae": "491.1",
+                      "direccionTienda": "",
+                      "registro": ""
                     },
                     "contacto": {
                       "persona": "Persona de ejemplo",
                       "telefono": "+34922000000",
                       "telefonoTienda": "",
-                      "email": "tienda@example.test"
+                      "email": "tienda@example.test",
+                      "emailCierres": ""
                     },
                     "titular": {
                       "nombre": "Persona de ejemplo",
-                      "dni": "00000000T"
+                      "dni": "00000000T",
+                      "cargo": "administrador-unico"
+                    },
+                    "titularReal": {
+                      "personas": [
+                        {
+                          "nombre": "Persona de ejemplo",
+                          "dni": "00000000T",
+                          "porcentaje": 60
+                        }
+                      ]
+                    },
+                    "prp": {
+                      "es": false
                     },
                     "cobro": {
                       "iban": "ES9121000418450200051332"
                     },
                     "password": "Ejemplo-sintetico-2026",
-                    "condiciones": true
+                    "condiciones": true,
+                    "privacidad": true
                   }
                 },
                 "entrar": {
@@ -2387,6 +2697,20 @@
                     "email": "demo@example.test",
                     "password": "Ejemplo-sintetico-2026",
                     "razonSocial": "Empresa sintética"
+                  }
+                },
+                "contacto": {
+                  "summary": "Mensaje de la web (sintético)",
+                  "value": {
+                    "accion": "contacto",
+                    "nombre": "Persona de Ejemplo",
+                    "empresa": "Joyería Ejemplo",
+                    "telefono": "922 000 000",
+                    "email": "persona@example.test",
+                    "mensaje": "Tengo unos 200 g de oro de 18k para fundir.",
+                    "destino": "contabilidad@tequierometales.com",
+                    "privacidad": true,
+                    "web": ""
                   }
                 }
               }
@@ -2446,25 +2770,42 @@
                           "poblacion": "Santa Cruz de Tenerife",
                           "provincia": "Santa Cruz de Tenerife",
                           "cp": "38001",
-                          "iae": "491.1"
+                          "iae": "491.1",
+                          "direccionTienda": "",
+                          "registro": ""
                         },
                         "contacto": {
                           "persona": "Persona de ejemplo",
                           "telefono": "+34922000000",
                           "telefonoTienda": "",
-                          "email": "tienda@example.test"
+                          "email": "tienda@example.test",
+                          "emailCierres": ""
                         },
                         "titular": {
                           "nombre": "Persona de ejemplo",
-                          "dni": "00000000T"
+                          "dni": "00000000T",
+                          "cargo": "administrador-unico"
+                        },
+                        "titularReal": {
+                          "ninguno": false,
+                          "personas": [
+                            {
+                              "nombre": "Persona de ejemplo",
+                              "dni": "00000000T",
+                              "porcentaje": 60
+                            }
+                          ]
+                        },
+                        "prp": {
+                          "es": false,
+                          "cargo": ""
                         },
                         "cobro": {
                           "iban": "ES9121000418450200051332"
                         },
                         "documentos": [],
                         "limites": {
-                          "porCierre": 5000,
-                          "reservaMinutos": 60
+                          "porCierre": 5000
                         },
                         "creadoEn": "2026-09-17T09:00:00.000Z"
                       },
@@ -2655,9 +2996,6 @@
           }
         },
         "x-audit-findings": [
-          "SEC-02",
-          "SEC-03",
-          "SEC-05",
           "SEC-06",
           "SEC-12"
         ]
@@ -2676,7 +3014,7 @@
             "PortalCookie": []
           }
         ],
-        "description": "Requiere expediente no aprobado. Máximo actual de 10 documentos asociados, PDF/JPEG/PNG/WEBP; hasta 8 MiB en Blob y 2,5 MiB en memoria. Cuerpo JSON declarado hasta 5 MiB (el bypass del preprocesado está auditado).\n\n1. En Blob, el SDK pide token mediante type=blob.generate-client-token (10 minutos de vigencia, ruta clientes/{id}/ y sufijo aleatorio).\n2. El navegador sube directamente a Blob con el SDK.\n3. Confirma con accion=confirmar y la referencia del resultado.\n4. En memoria usa accion=local con base64.\n5. accion=etiqueta renombra un documento.\n\nNo es una subida multipart/form-data a esta API. Los callbacks internos del SDK también pasan primero por autenticación y Origin: no hay webhook público adicional. El código comprueba firma inicial, no análisis antimalware; no garantiza cuota total de 40 MB ni reserva de subidas pendientes. La propiedad URL/ruta y la CSP tienen incidencias abiertas.",
+        "description": "Requiere expediente no aprobado. Máximo actual de 10 documentos asociados, PDF/JPEG/PNG/WEBP; hasta 8 MiB en Blob y 2,5 MiB en memoria. Cuerpo JSON hasta 5 MiB, comprobado también cuando la plataforma ya lo ha leído. La política de seguridad del portal permite la API de subida del SDK instalado (https://vercel.com/api/blob/) y una prueba comprueba que siga siendo así al actualizarlo. Añadir o cambiar un documento se hace con el turno de la ficha y sobre lo último guardado: el tope de 10 y que siga siendo editable se comprueban otra vez ahí; 409 con codigo=ocupado si otra petición la está guardando.\n\n1. En Blob, el SDK pide token mediante type=blob.generate-client-token: 10 minutos, ruta canónica clientes/{id}/{archivo}, sufijo aleatorio y sin sobrescritura. Rechaza subcarpetas, rutas relativas y codificaciones alternativas.\n2. El navegador sube directamente a Blob con el SDK.\n3. Confirma con accion=confirmar y URL/pathname del mismo objeto. El servidor consulta metadatos por ruta en su almacén, comprueba propietario y coincidencia exacta con la URL, y guarda la referencia verificada. Una referencia inconsistente devuelve 403; un archivo no verificable o contenido inválido, 422. La validación nunca borra objetos.\n4. En memoria usa accion=local con base64.\n5. accion=etiqueta renombra un documento.\n\nNo es una subida multipart/form-data a esta API. Los callbacks internos del SDK también pasan primero por autenticación y Origin: no hay webhook público adicional. El código comprueba firma inicial, no análisis antimalware; no garantiza cuota total de 40 MB ni reserva de subidas pendientes. La CSP del flujo de subida tiene una incidencia abierta.",
         "x-actions": [
           "confirmar",
           "local",
@@ -2734,11 +3072,11 @@
                   }
                 },
                 "confirmar": {
-                  "summary": "URL de ejemplo no operativa",
+                  "summary": "Referencia coherente y ficticia del mismo objeto",
                   "value": {
                     "accion": "confirmar",
-                    "url": "https://example.private.blob.vercel-storage.com/clientes/cli_ejemplo01/archivo-ejemplo.pdf",
                     "pathname": "clientes/cli_ejemplo01/archivo-ejemplo.pdf",
+                    "url": "https://example.private.blob.vercel-storage.com/clientes/cli_ejemplo01/archivo-ejemplo.pdf",
                     "nombre": "identificacion.pdf",
                     "etiqueta": "Identificación"
                   }
@@ -2823,17 +3161,17 @@
             }
           },
           "403": {
-            "description": "Origen o permiso no permitido.",
+            "description": "Origen no permitido o referencia que no corresponde al cliente/almacén.",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error"
                 },
                 "examples": {
-                  "error": {
-                    "summary": "Ejemplo de error",
+                  "propiedad": {
+                    "summary": "URL ajena combinada con una ruta propia",
                     "value": {
-                      "error": "Origen o permiso no permitido."
+                      "error": "Ese archivo no es de esta solicitud"
                     }
                   }
                 }
@@ -2940,10 +3278,7 @@
           }
         },
         "x-audit-findings": [
-          "SEC-01",
-          "SEC-08",
-          "SEC-09",
-          "INT-10"
+          "SEC-09"
         ]
       },
       "delete": {
@@ -2958,7 +3293,7 @@
             "PortalCookie": []
           }
         ],
-        "description": "Busca el identificador dentro del expediente, intenta eliminar el objeto y guarda la lista restante. El borrado físico puede fallar y dejar un huérfano aunque se responda 200.",
+        "description": "Busca el identificador en el expediente propio editable y revalida propietario, ruta y URL, incluso para referencias antiguas. En Blob consulta metadatos por ruta en el almacén configurado y borra esa ruta con la versión ETag comprobada. Referencia inconsistente: 403 sin borrar ni quitar del expediente. Fallo del proveedor, objeto no verificable o versión cambiada: 503 y conserva la referencia para reintentar. Tras el borrado guarda la lista restante con el turno de la ficha, sobre lo último guardado.",
         "parameters": [
           {
             "name": "Origin",
@@ -2980,7 +3315,7 @@
               },
               "examples": {
                 "borrar": {
-                  "summary": "Documento sintético",
+                  "summary": "Documento sintético del expediente propio",
                   "value": {
                     "id": "doc_ejemplo1"
                   }
@@ -2991,7 +3326,7 @@
         },
         "responses": {
           "200": {
-            "description": "Expediente actualizado.",
+            "description": "Objeto borrado y expediente actualizado.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3115,10 +3450,27 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Borrado no completado; referencia conservada.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "reintentar": {
+                    "summary": "El archivo cambió o el proveedor no completó el borrado",
+                    "value": {
+                      "error": "No se ha podido borrar el archivo. Vuelve a intentarlo."
+                    }
+                  }
+                }
+              }
+            }
           }
         },
         "x-audit-findings": [
-          "SEC-01",
           "SEC-09"
         ]
       }
@@ -3130,7 +3482,7 @@
         "type": "apiKey",
         "in": "cookie",
         "name": "tqm_admin",
-        "description": "Cookie HttpOnly emitida por POST /api/admin/login."
+        "description": "Cookie HttpOnly emitida por POST /api/admin/login. Dos papeles: gerente, todo el panel; administracion, solo cierres y clientes, con 403 en las operaciones marcadas x-roles: [gerente] (fórmulas, historial, escenarios y series)."
       },
       "PortalCookie": {
         "type": "apiKey",
@@ -3192,6 +3544,36 @@
           "ok"
         ]
       },
+      "SalirAdmin": {
+        "type": "object",
+        "properties": {
+          "todas": {
+            "type": "boolean",
+            "description": "true: cerrar también las demás sesiones abiertas de esta cuenta."
+          }
+        }
+      },
+      "SalidaAdmin": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "todas": {
+            "type": "boolean",
+            "enum": [
+              true
+            ],
+            "description": "Solo si se cerraron todas las sesiones de la cuenta."
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
       "UsuarioAdmin": {
         "type": "object",
         "properties": {
@@ -3202,11 +3584,20 @@
           "name": {
             "type": "string",
             "description": "Nombre visible."
+          },
+          "rol": {
+            "type": "string",
+            "enum": [
+              "gerente",
+              "administracion"
+            ],
+            "description": "gerente: todo el panel. administracion: solo cierres y clientes; 403 en fórmulas, historial, escenarios y series. Sin rol configurado, gerente."
           }
         },
         "required": [
           "username",
-          "name"
+          "name",
+          "rol"
         ]
       },
       "SesionAdmin": {
@@ -3353,6 +3744,10 @@
             "type": "integer",
             "nullable": true
           },
+          "formulasRespaldo": {
+            "type": "boolean",
+            "description": "True si no se han podido leer las fórmulas publicadas y los precios salen de las de respaldo. La web lo avisa junto a la tabla."
+          },
           "gold": {
             "type": "array",
             "items": {
@@ -3373,6 +3768,7 @@
           "stale",
           "refreshSeconds",
           "formulasVersion",
+          "formulasRespaldo",
           "gold",
           "silver"
         ]
@@ -3416,6 +3812,16 @@
             "minimum": -100,
             "maximum": 100,
             "default": 0
+          },
+          "enWeb": {
+            "type": "boolean",
+            "default": true,
+            "description": "Sale en la tabla de la web pública (/api/prices). Sin la marca, true."
+          },
+          "enCierre": {
+            "type": "boolean",
+            "default": true,
+            "description": "Se puede cerrar desde el portal. Sin la marca, true."
           }
         },
         "required": [
@@ -3767,7 +4173,7 @@
             "additionalProperties": {
               "$ref": "#/components/schemas/EstadisticaDia"
             },
-            "description": "EUR/g publicado por clave de ley."
+            "description": "EUR/g publicado por clave de ley, incluidas las que no se anuncian en la web."
           },
           "silver": {
             "type": "object",
@@ -3806,7 +4212,7 @@
           },
           "apertura": {
             "type": "string",
-            "description": "Inicio de la ventana.",
+            "description": "Inicio de la ventana, igual que el horario de cierres.",
             "example": "7:00"
           },
           "cierre": {
@@ -3837,11 +4243,11 @@
           },
           "laborable": {
             "type": "boolean",
-            "description": "De lunes a viernes y no festivo. Solo informa: la media se calcula igual."
+            "description": "De lunes a viernes y no festivo según la lista del panel. Solo informa: la media se calcula igual."
           },
           "festivo": {
             "type": "string",
-            "description": "Nombre del festivo si está apuntado como tal; null si no lo es.",
+            "description": "Nombre del festivo de la lista; null si no lo es.",
             "nullable": true
           },
           "enCurso": {
@@ -4007,6 +4413,16 @@
             "type": "string",
             "description": "Epígrafe opcional.",
             "maxLength": 20
+          },
+          "direccionTienda": {
+            "type": "string",
+            "description": "Dirección de la tienda si no es la fiscal; opcional. Cadena vacía si no se indica.",
+            "maxLength": 160
+          },
+          "registro": {
+            "type": "string",
+            "description": "Número de registro de la actividad de compraventa de metales; opcional. Cadena vacía si no se indica.",
+            "maxLength": 40
           }
         },
         "required": [
@@ -4044,6 +4460,11 @@
             "format": "email",
             "maxLength": 120,
             "example": "tienda@example.test"
+          },
+          "emailCierres": {
+            "type": "string",
+            "description": "Correo opcional para los resúmenes de cierre. Cadena vacía si no se indica o coincide con email; en ese caso los resúmenes van a email.",
+            "maxLength": 120
           }
         },
         "required": [
@@ -4066,6 +4487,17 @@
             "description": "7–12 caracteres alfanuméricos, sin validación del dígito de control.",
             "pattern": "^[A-Z0-9]{7,12}$",
             "example": "00000000T"
+          },
+          "cargo": {
+            "type": "string",
+            "description": "Cargo de quien firma por la empresa. Obligatorio en altas nuevas; los expedientes anteriores no lo traen.",
+            "enum": [
+              "administrador-unico",
+              "administrador-solidario",
+              "administrador-mancomunado",
+              "consejero-delegado",
+              "apoderado"
+            ]
           }
         },
         "required": [
@@ -4096,15 +4528,108 @@
             "minimum": 0,
             "maximum": 1000000,
             "default": 5000
-          },
-          "reservaMinutos": {
-            "type": "integer",
-            "description": "Duración de reserva del módulo de cierres aplazado.",
-            "minimum": 5,
-            "maximum": 1440,
-            "default": 60
           }
-        }
+        },
+        "description": "La reserva de precio ya no se limita en minutos: no caduca. Un reservaMinutos recibido se ignora y las fichas antiguas no lo devuelven."
+      },
+      "TitularAlta": {
+        "type": "object",
+        "properties": {
+          "nombre": {
+            "type": "string",
+            "description": "Nombre del administrador/titular.",
+            "minLength": 2,
+            "maxLength": 80
+          },
+          "dni": {
+            "type": "string",
+            "description": "7–12 caracteres alfanuméricos, sin validación del dígito de control.",
+            "pattern": "^[A-Z0-9]{7,12}$",
+            "example": "00000000T"
+          },
+          "cargo": {
+            "type": "string",
+            "description": "Cargo de quien firma por la empresa. Obligatorio en altas nuevas; los expedientes anteriores no lo traen.",
+            "enum": [
+              "administrador-unico",
+              "administrador-solidario",
+              "administrador-mancomunado",
+              "consejero-delegado",
+              "apoderado"
+            ]
+          }
+        },
+        "required": [
+          "nombre",
+          "dni",
+          "cargo"
+        ]
+      },
+      "TitularRealAlta": {
+        "type": "object",
+        "properties": {
+          "ninguno": {
+            "type": "boolean",
+            "description": "true si ninguna persona supera el 25 %; entonces personas se ignora."
+          },
+          "personas": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "nombre": {
+                  "type": "string",
+                  "description": "Nombre y apellidos.",
+                  "minLength": 2,
+                  "maxLength": 80
+                },
+                "dni": {
+                  "type": "string",
+                  "description": "DNI/NIE: 7–12 caracteres alfanuméricos, sin validación del dígito de control.",
+                  "pattern": "^[A-Z0-9]{7,12}$"
+                },
+                "porcentaje": {
+                  "description": "Participación: más del 25 % y como mucho 100 %. Se recomienda JSON numérico; el validador también convierte cadenas con coma decimal.",
+                  "oneOf": [
+                    {
+                      "type": "number",
+                      "minimum": 25,
+                      "maximum": 100
+                    },
+                    {
+                      "type": "string",
+                      "example": "25"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "nombre",
+                "dni",
+                "porcentaje"
+              ]
+            },
+            "minItems": 1,
+            "maxItems": 4
+          }
+        },
+        "description": "O ninguno=true, o de 1 a 4 personas con más del 25 %."
+      },
+      "DeclaracionPRPAlta": {
+        "type": "object",
+        "properties": {
+          "es": {
+            "type": "boolean"
+          },
+          "cargo": {
+            "type": "string",
+            "description": "Obligatorio si es=true.",
+            "maxLength": 120
+          }
+        },
+        "required": [
+          "es"
+        ]
       },
       "EstadoCliente": {
         "type": "string",
@@ -4267,6 +4792,73 @@
           "titular": {
             "$ref": "#/components/schemas/Titular"
           },
+          "titularReal": {
+            "type": "object",
+            "properties": {
+              "ninguno": {
+                "type": "boolean",
+                "description": "True si la empresa declara que ninguna persona supera el 25 %."
+              },
+              "personas": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "nombre": {
+                      "type": "string",
+                      "description": "Nombre y apellidos.",
+                      "minLength": 2,
+                      "maxLength": 80
+                    },
+                    "dni": {
+                      "type": "string",
+                      "description": "DNI/NIE: 7–12 caracteres alfanuméricos, sin validación del dígito de control.",
+                      "pattern": "^[A-Z0-9]{7,12}$"
+                    },
+                    "porcentaje": {
+                      "type": "number",
+                      "description": "Participación, de más del 25 % a 100 %, con dos decimales.",
+                      "minimum": 25,
+                      "exclusiveMinimum": true,
+                      "maximum": 100
+                    }
+                  },
+                  "required": [
+                    "nombre",
+                    "dni",
+                    "porcentaje"
+                  ]
+                },
+                "maxItems": 4
+              }
+            },
+            "required": [
+              "ninguno",
+              "personas"
+            ],
+            "description": "Titular real (prevención del blanqueo): las personas con más del 25 % de la empresa. Vacío si ninguno=true. La lista definitiva de datos la valida la asesoría. null en expedientes anteriores a este dato.",
+            "nullable": true
+          },
+          "prp": {
+            "type": "object",
+            "properties": {
+              "es": {
+                "type": "boolean",
+                "description": "Declaración de persona con responsabilidad pública (o familiar directo) entre administradores y titulares reales."
+              },
+              "cargo": {
+                "type": "string",
+                "description": "Qué cargo y quién lo tiene; cadena vacía si es=false.",
+                "maxLength": 120
+              }
+            },
+            "required": [
+              "es",
+              "cargo"
+            ],
+            "nullable": true,
+            "description": "Declaración de cargo público. null en expedientes anteriores a este dato."
+          },
           "cobro": {
             "$ref": "#/components/schemas/Cobro"
           },
@@ -4330,6 +4922,73 @@
           "titular": {
             "$ref": "#/components/schemas/Titular"
           },
+          "titularReal": {
+            "type": "object",
+            "properties": {
+              "ninguno": {
+                "type": "boolean",
+                "description": "True si la empresa declara que ninguna persona supera el 25 %."
+              },
+              "personas": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "nombre": {
+                      "type": "string",
+                      "description": "Nombre y apellidos.",
+                      "minLength": 2,
+                      "maxLength": 80
+                    },
+                    "dni": {
+                      "type": "string",
+                      "description": "DNI/NIE: 7–12 caracteres alfanuméricos, sin validación del dígito de control.",
+                      "pattern": "^[A-Z0-9]{7,12}$"
+                    },
+                    "porcentaje": {
+                      "type": "number",
+                      "description": "Participación, de más del 25 % a 100 %, con dos decimales.",
+                      "minimum": 25,
+                      "exclusiveMinimum": true,
+                      "maximum": 100
+                    }
+                  },
+                  "required": [
+                    "nombre",
+                    "dni",
+                    "porcentaje"
+                  ]
+                },
+                "maxItems": 4
+              }
+            },
+            "required": [
+              "ninguno",
+              "personas"
+            ],
+            "description": "Titular real (prevención del blanqueo): las personas con más del 25 % de la empresa. Vacío si ninguno=true. La lista definitiva de datos la valida la asesoría. null en expedientes anteriores a este dato.",
+            "nullable": true
+          },
+          "prp": {
+            "type": "object",
+            "properties": {
+              "es": {
+                "type": "boolean",
+                "description": "Declaración de persona con responsabilidad pública (o familiar directo) entre administradores y titulares reales."
+              },
+              "cargo": {
+                "type": "string",
+                "description": "Qué cargo y quién lo tiene; cadena vacía si es=false.",
+                "maxLength": 120
+              }
+            },
+            "required": [
+              "es",
+              "cargo"
+            ],
+            "nullable": true,
+            "description": "Declaración de cargo público. null en expedientes anteriores a este dato."
+          },
           "cobro": {
             "$ref": "#/components/schemas/Cobro"
           },
@@ -4372,6 +5031,33 @@
               "aceptadoEn",
               "ip"
             ]
+          },
+          "privacidad": {
+            "type": "object",
+            "properties": {
+              "version": {
+                "type": "string",
+                "description": "Versión aceptada.",
+                "example": "2026-10"
+              },
+              "aceptadoEn": {
+                "type": "string",
+                "description": "Aceptación.",
+                "format": "date-time",
+                "nullable": false
+              },
+              "ip": {
+                "type": "string",
+                "description": "IP registrada."
+              }
+            },
+            "required": [
+              "version",
+              "aceptadoEn",
+              "ip"
+            ],
+            "nullable": true,
+            "description": "Aceptación de la política de privacidad, aparte de las condiciones. null o ausente en altas anteriores."
           },
           "historial": {
             "type": "array",
@@ -4597,7 +5283,13 @@
             "$ref": "#/components/schemas/Contacto"
           },
           "titular": {
-            "$ref": "#/components/schemas/Titular"
+            "$ref": "#/components/schemas/TitularAlta"
+          },
+          "titularReal": {
+            "$ref": "#/components/schemas/TitularRealAlta"
+          },
+          "prp": {
+            "$ref": "#/components/schemas/DeclaracionPRPAlta"
           },
           "cobro": {
             "$ref": "#/components/schemas/Cobro"
@@ -4615,6 +5307,13 @@
             "enum": [
               true
             ]
+          },
+          "privacidad": {
+            "type": "boolean",
+            "enum": [
+              true
+            ],
+            "description": "Política de privacidad, aceptada aparte de las condiciones."
           }
         },
         "required": [
@@ -4622,9 +5321,12 @@
           "empresa",
           "contacto",
           "titular",
+          "titularReal",
+          "prp",
           "cobro",
           "password",
-          "condiciones"
+          "condiciones",
+          "privacidad"
         ]
       },
       "Entrar": {
@@ -4953,6 +5655,337 @@
           "minutos"
         ]
       },
+      "ContactoWeb": {
+        "type": "object",
+        "properties": {
+          "accion": {
+            "type": "string",
+            "description": "Acción del recurso.",
+            "enum": [
+              "contacto"
+            ]
+          },
+          "nombre": {
+            "type": "string",
+            "description": "Nombre; se limpian controles y se trunca a 80. Al menos 2 caracteres.",
+            "minLength": 2,
+            "maxLength": 80
+          },
+          "empresa": {
+            "type": "string",
+            "description": "Opcional; se trunca a 120.",
+            "maxLength": 120
+          },
+          "telefono": {
+            "type": "string",
+            "description": "De 6 a 15 cifras con + inicial opcional; se admiten espacios, puntos, guiones y paréntesis. Se guarda como llega.",
+            "maxLength": 30,
+            "example": "922 000 000"
+          },
+          "email": {
+            "type": "string",
+            "description": "Correo de quien escribe; se guarda en minúsculas y es el «responder a» del correo.",
+            "format": "email",
+            "maxLength": 120,
+            "example": "persona@example.test"
+          },
+          "mensaje": {
+            "type": "string",
+            "description": "Opcional; hasta 2.000 caracteres, con saltos de línea.",
+            "maxLength": 2000
+          },
+          "destino": {
+            "type": "string",
+            "description": "Buzón de la web al que va. Solo los publicados en la sección de contacto: otro valor devuelve 422.",
+            "enum": [
+              "contabilidad@tequierometales.com",
+              "herramientas@tequierometales.com"
+            ]
+          },
+          "privacidad": {
+            "type": "boolean",
+            "enum": [
+              true
+            ],
+            "description": "Casilla obligatoria de la política de privacidad: true literal; un texto o false devuelve 422. Se guarda con versión, fecha e IP."
+          },
+          "web": {
+            "type": "string",
+            "description": "Campo trampa: el formulario lo deja vacío y oculto. Relleno, la respuesta es 200 sin guardar ni enviar nada.",
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "accion",
+          "nombre",
+          "telefono",
+          "email",
+          "destino",
+          "privacidad"
+        ],
+        "description": "Sin sesión. 5 mensajes válidos por hora e IP; los rechazados por validación no cuentan."
+      },
+      "CorreoMensaje": {
+        "type": "object",
+        "properties": {
+          "enviado": {
+            "type": "boolean"
+          },
+          "motivo": {
+            "type": "string",
+            "description": "Motivo del fallo: sin-proveedor, sin-destinatario o el error del proveedor."
+          },
+          "at": {
+            "type": "string",
+            "description": "Momento del intento.",
+            "format": "date-time",
+            "nullable": false
+          }
+        },
+        "required": [
+          "enviado"
+        ],
+        "nullable": true,
+        "description": "null mientras no se ha intentado."
+      },
+      "MensajeResumen": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Identificador opaco.",
+            "example": "msg_ejemplo0001"
+          },
+          "creadoEn": {
+            "type": "string",
+            "description": "Llegada.",
+            "format": "date-time",
+            "nullable": false
+          },
+          "nombre": {
+            "type": "string",
+            "description": "Nombre."
+          },
+          "empresa": {
+            "type": "string",
+            "description": "Empresa; puede ir vacía."
+          },
+          "telefono": {
+            "type": "string",
+            "description": "Teléfono tal como se escribió."
+          },
+          "email": {
+            "type": "string",
+            "description": "Correo de quien escribe.",
+            "format": "email"
+          },
+          "destino": {
+            "type": "string",
+            "description": "Buzón al que fue.",
+            "enum": [
+              "contabilidad@tequierometales.com",
+              "herramientas@tequierometales.com"
+            ]
+          },
+          "extracto": {
+            "type": "string",
+            "description": "Primeros 160 caracteres del mensaje.",
+            "maxLength": 160
+          },
+          "correo": {
+            "type": "object",
+            "properties": {
+              "enviado": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "enviado"
+            ],
+            "nullable": true
+          },
+          "atendido": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "creadoEn",
+          "nombre",
+          "empresa",
+          "telefono",
+          "email",
+          "destino",
+          "extracto",
+          "correo",
+          "atendido"
+        ]
+      },
+      "Mensajes": {
+        "type": "object",
+        "properties": {
+          "mensajes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MensajeResumen"
+            },
+            "description": "Los de los últimos 6 meses, del más reciente al más antiguo."
+          },
+          "pendientes": {
+            "type": "integer",
+            "description": "Los no atendidos."
+          },
+          "conservarDias": {
+            "type": "integer",
+            "description": "Días que se conserva cada mensaje.",
+            "enum": [
+              183
+            ]
+          }
+        },
+        "required": [
+          "mensajes",
+          "pendientes",
+          "conservarDias"
+        ]
+      },
+      "MensajeContacto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Identificador opaco.",
+            "example": "msg_ejemplo0001"
+          },
+          "creadoEn": {
+            "type": "string",
+            "description": "Llegada.",
+            "format": "date-time",
+            "nullable": false
+          },
+          "nombre": {
+            "type": "string",
+            "description": "Nombre."
+          },
+          "empresa": {
+            "type": "string",
+            "description": "Empresa."
+          },
+          "telefono": {
+            "type": "string",
+            "description": "Teléfono."
+          },
+          "email": {
+            "type": "string",
+            "description": "Correo.",
+            "format": "email"
+          },
+          "mensaje": {
+            "type": "string",
+            "description": "Texto completo; puede ir vacío.",
+            "maxLength": 2000
+          },
+          "destino": {
+            "type": "string",
+            "description": "Buzón al que fue.",
+            "enum": [
+              "contabilidad@tequierometales.com",
+              "herramientas@tequierometales.com"
+            ]
+          },
+          "privacidad": {
+            "type": "object",
+            "properties": {
+              "version": {
+                "type": "string",
+                "description": "Versión de la política aceptada."
+              },
+              "aceptadoEn": {
+                "type": "string",
+                "description": "Aceptación.",
+                "format": "date-time",
+                "nullable": false
+              }
+            },
+            "required": [
+              "version",
+              "aceptadoEn"
+            ],
+            "nullable": true,
+            "description": "Sin la IP: se guarda como prueba, pero no se devuelve."
+          },
+          "correo": {
+            "$ref": "#/components/schemas/CorreoMensaje"
+          },
+          "atendido": {
+            "type": "boolean"
+          },
+          "atendidoEn": {
+            "type": "string",
+            "description": "Cuándo se marcó como atendido.",
+            "format": "date-time",
+            "nullable": true
+          },
+          "atendidoPor": {
+            "type": "string",
+            "description": "Usuario del panel que lo marcó.",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "creadoEn",
+          "nombre",
+          "empresa",
+          "telefono",
+          "email",
+          "mensaje",
+          "destino",
+          "privacidad",
+          "correo",
+          "atendido",
+          "atendidoEn",
+          "atendidoPor"
+        ]
+      },
+      "RespuestaMensaje": {
+        "type": "object",
+        "properties": {
+          "mensaje": {
+            "$ref": "#/components/schemas/MensajeContacto"
+          }
+        },
+        "required": [
+          "mensaje"
+        ]
+      },
+      "MarcarMensaje": {
+        "type": "object",
+        "properties": {
+          "accion": {
+            "type": "string",
+            "description": "Acción del recurso.",
+            "enum": [
+              "mensaje"
+            ]
+          },
+          "id": {
+            "type": "string",
+            "description": "Identificador del mensaje.",
+            "example": "msg_ejemplo0001"
+          },
+          "atendido": {
+            "type": "boolean",
+            "description": "true: atendido; false: vuelve a pendiente. Otro valor devuelve 422."
+          }
+        },
+        "required": [
+          "accion",
+          "id",
+          "atendido"
+        ],
+        "description": "Mensajes del formulario de contacto de la web. No alarga su conservación."
+      },
       "ConfirmarDocumento": {
         "type": "object",
         "properties": {
@@ -4965,12 +5998,14 @@
           },
           "url": {
             "type": "string",
-            "description": "URL privada devuelta por Blob.",
-            "format": "uri"
+            "description": "URL HTTPS privada y canónica del mismo objeto y almacén que pathname, contrastada con los metadatos del servidor. Sin credenciales, puerto explícito, query ni fragmento.",
+            "format": "uri",
+            "pattern": "^https://[a-z0-9-]+\\.private\\.blob\\.vercel-storage\\.com/clientes/cli_[A-Za-z0-9_-]+/(?!\\.{1,2}$)[A-Za-z0-9._-]+$(?![\\s\\S])"
           },
           "pathname": {
             "type": "string",
-            "description": "Ruta devuelta por Blob dentro de clientes/{id}/."
+            "description": "Ruta canónica clientes/{id del cliente autenticado}/{archivo}; un nombre ASCII con letras, números, punto, guion y guion bajo. Sin subcarpetas, porcentajes, controles ni segmentos de uno o dos puntos.",
+            "pattern": "^clientes/cli_[A-Za-z0-9_-]+/(?!\\.{1,2}$)[A-Za-z0-9._-]+$(?![\\s\\S])"
           },
           "nombre": {
             "type": "string",
@@ -4987,7 +6022,8 @@
           "accion",
           "url",
           "pathname"
-        ]
+        ],
+        "description": "URL y pathname deben identificar el mismo objeto del cliente autenticado en el almacén configurado. Una referencia inconsistente devuelve 403; contenido inválido o archivo no verificable, 422. Nunca borra archivos al validar."
       },
       "DocumentoLocal": {
         "type": "object",
@@ -5068,7 +6104,8 @@
         },
         "required": [
           "id"
-        ]
+        ],
+        "description": "Identificador dentro del expediente propio editable. El servidor revalida propietario y objeto antes del borrado; 403 si la referencia es inconsistente, 503 si no se puede completar. En ambos casos mantiene la referencia."
       },
       "BlobToken": {
         "type": "object",
@@ -5085,7 +6122,8 @@
             "properties": {
               "pathname": {
                 "type": "string",
-                "description": "Debe empezar por clientes/{id}/."
+                "description": "Ruta canónica clientes/{id del cliente autenticado}/{archivo}; un nombre ASCII con letras, números, punto, guion y guion bajo. Sin subcarpetas, porcentajes, controles ni segmentos de uno o dos puntos.",
+                "pattern": "^clientes/cli_[A-Za-z0-9_-]+/(?!\\.{1,2}$)[A-Za-z0-9._-]+$(?![\\s\\S])"
               },
               "multipart": {
                 "type": "boolean"
@@ -5106,7 +6144,7 @@
           "type",
           "payload"
         ],
-        "description": "Protocolo de @vercel/blob 2.8.0. El SDK gestiona estos mensajes; no subir bytes del archivo a esta operación."
+        "description": "Protocolo de @vercel/blob 2.8.0. Token temporal de 10 minutos limitado a una ruta propia, sufijo aleatorio y sin sobrescritura. Una ruta inválida devuelve 400. El SDK gestiona estos mensajes; no subir bytes del archivo a esta operación."
       },
       "BlobUploaded": {
         "type": "object",
@@ -5218,8 +6256,8 @@
     "profile": "current-release",
     "status": "reviewed",
     "pendingReview": [],
-    "sourceHash": "7b0d5f16dec69af7e1a1fbd5a560665153169c9598c688ede26e0e828e10b820",
-    "projectHash": "f0524fa766db7c0a2524c595b49e62a2f1b60b4ba84f02f3411bd4e51def4811",
+    "sourceHash": "5290021201fe15d0383c2d7078fc93651698505505958403f3a9478459ac54a3",
+    "projectHash": "0138964db084f07dbc2c48ebf689ceacee01ac94a8367686b7323d1b0b29b967",
     "inventory": {
       "/api/admin/clientes": {
         "file": "api/admin/clientes.js",
@@ -5232,6 +6270,7 @@
           "clave",
           "documentacion",
           "limites",
+          "mensaje",
           "rechazar"
         ],
         "statuses": [
@@ -5239,6 +6278,7 @@
           "400",
           "403",
           "404",
+          "409",
           "422"
         ]
       },
@@ -5336,14 +6376,16 @@
       "/api/cierres": {
         "file": "api/cierres.js",
         "methods": [
-          "delete",
           "get",
           "post",
           "put"
         ],
         "actions": [
           "ajustar",
+          "anular",
           "confirmar",
+          "festivos",
+          "interruptor",
           "rechazar"
         ],
         "statuses": [
@@ -5367,6 +6409,7 @@
         ],
         "actions": [
           "alta",
+          "contacto",
           "demo",
           "entrar",
           "enviar",
@@ -5406,7 +6449,8 @@
           "404",
           "409",
           "422",
-          "501"
+          "501",
+          "503"
         ]
       },
       "/api/prices": {

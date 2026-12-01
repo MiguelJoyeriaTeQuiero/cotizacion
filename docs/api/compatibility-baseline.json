@@ -1,0 +1,4192 @@
+{
+  "components": {
+    "schemas": {
+      "Alta": {
+        "properties": {
+          "accion": {
+            "enum": [
+              "alta"
+            ],
+            "type": "string"
+          },
+          "cobro": {
+            "$ref": "#/components/schemas/Cobro"
+          },
+          "condiciones": {
+            "enum": [
+              true
+            ],
+            "type": "boolean"
+          },
+          "contacto": {
+            "$ref": "#/components/schemas/Contacto"
+          },
+          "empresa": {
+            "$ref": "#/components/schemas/Empresa"
+          },
+          "password": {
+            "format": "password",
+            "maxLength": 200,
+            "minLength": 8,
+            "type": "string",
+            "writeOnly": true
+          },
+          "privacidad": {
+            "enum": [
+              true
+            ],
+            "type": "boolean"
+          },
+          "prp": {
+            "$ref": "#/components/schemas/DeclaracionPRPAlta"
+          },
+          "titular": {
+            "$ref": "#/components/schemas/TitularAlta"
+          },
+          "titularReal": {
+            "$ref": "#/components/schemas/TitularRealAlta"
+          }
+        },
+        "required": [
+          "accion",
+          "empresa",
+          "contacto",
+          "titular",
+          "titularReal",
+          "prp",
+          "cobro",
+          "password",
+          "condiciones",
+          "privacidad"
+        ],
+        "type": "object"
+      },
+      "AprobarCliente": {
+        "properties": {
+          "accion": {
+            "enum": [
+              "aprobar"
+            ],
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "limites": {
+            "$ref": "#/components/schemas/LimitesCliente"
+          }
+        },
+        "required": [
+          "accion",
+          "id"
+        ],
+        "type": "object"
+      },
+      "BlobToken": {
+        "properties": {
+          "payload": {
+            "properties": {
+              "clientPayload": {
+                "nullable": true,
+                "type": "string"
+              },
+              "multipart": {
+                "type": "boolean"
+              },
+              "pathname": {
+                "pattern": "^clientes/cli_[A-Za-z0-9_-]+/(?!\\.{1,2}$)[A-Za-z0-9._-]+$(?![\\s\\S])",
+                "type": "string"
+              }
+            },
+            "required": [
+              "pathname",
+              "multipart",
+              "clientPayload"
+            ],
+            "type": "object"
+          },
+          "type": {
+            "enum": [
+              "blob.generate-client-token"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "payload"
+        ],
+        "type": "object"
+      },
+      "BlobTokenRespuesta": {
+        "properties": {
+          "clientToken": {
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "blob.generate-client-token"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "clientToken"
+        ],
+        "type": "object"
+      },
+      "BlobUploaded": {
+        "properties": {
+          "payload": {
+            "properties": {
+              "blob": {
+                "properties": {
+                  "contentDisposition": {
+                    "type": "string"
+                  },
+                  "contentType": {
+                    "type": "string"
+                  },
+                  "downloadUrl": {
+                    "type": "string"
+                  },
+                  "pathname": {
+                    "type": "string"
+                  },
+                  "url": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "url",
+                  "downloadUrl",
+                  "pathname",
+                  "contentType",
+                  "contentDisposition"
+                ],
+                "type": "object"
+              },
+              "tokenPayload": {
+                "nullable": true,
+                "type": "string"
+              }
+            },
+            "required": [
+              "blob"
+            ],
+            "type": "object"
+          },
+          "type": {
+            "enum": [
+              "blob.upload-completed"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "payload"
+        ],
+        "type": "object"
+      },
+      "BlobUploadedRespuesta": {
+        "properties": {
+          "response": {
+            "enum": [
+              "ok"
+            ],
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "blob.upload-completed"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "response"
+        ],
+        "type": "object"
+      },
+      "BorrarDocumento": {
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "BorrarEscenario": {
+        "properties": {
+          "name": {
+            "maxLength": 40,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "CambiarLimites": {
+        "properties": {
+          "accion": {
+            "enum": [
+              "limites"
+            ],
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "limites": {
+            "$ref": "#/components/schemas/LimitesCliente"
+          }
+        },
+        "required": [
+          "accion",
+          "id",
+          "limites"
+        ],
+        "type": "object"
+      },
+      "Cliente": {
+        "properties": {
+          "cobro": {
+            "$ref": "#/components/schemas/Cobro"
+          },
+          "contacto": {
+            "$ref": "#/components/schemas/Contacto"
+          },
+          "creadoEn": {
+            "format": "date-time",
+            "nullable": false,
+            "type": "string"
+          },
+          "documentos": {
+            "items": {
+              "$ref": "#/components/schemas/DocumentoCliente"
+            },
+            "type": "array"
+          },
+          "empresa": {
+            "$ref": "#/components/schemas/Empresa"
+          },
+          "enviadoEn": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "estado": {
+            "$ref": "#/components/schemas/EstadoCliente"
+          },
+          "id": {
+            "type": "string"
+          },
+          "limites": {
+            "$ref": "#/components/schemas/LimitesCliente"
+          },
+          "nota": {
+            "nullable": true,
+            "type": "string"
+          },
+          "prp": {
+            "nullable": true,
+            "properties": {
+              "cargo": {
+                "maxLength": 120,
+                "type": "string"
+              },
+              "es": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "es",
+              "cargo"
+            ],
+            "type": "object"
+          },
+          "titular": {
+            "$ref": "#/components/schemas/Titular"
+          },
+          "titularReal": {
+            "nullable": true,
+            "properties": {
+              "ninguno": {
+                "type": "boolean"
+              },
+              "personas": {
+                "items": {
+                  "properties": {
+                    "dni": {
+                      "pattern": "^[A-Z0-9]{7,12}$",
+                      "type": "string"
+                    },
+                    "nombre": {
+                      "maxLength": 80,
+                      "minLength": 2,
+                      "type": "string"
+                    },
+                    "porcentaje": {
+                      "exclusiveMinimum": true,
+                      "maximum": 100,
+                      "minimum": 25,
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "nombre",
+                    "dni",
+                    "porcentaje"
+                  ],
+                  "type": "object"
+                },
+                "maxItems": 4,
+                "type": "array"
+              }
+            },
+            "required": [
+              "ninguno",
+              "personas"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "id",
+          "estado",
+          "enviadoEn",
+          "empresa",
+          "contacto",
+          "titular",
+          "cobro",
+          "documentos",
+          "limites",
+          "creadoEn"
+        ],
+        "type": "object"
+      },
+      "ClienteAdmin": {
+        "properties": {
+          "actualizadoEn": {
+            "format": "date-time",
+            "nullable": false,
+            "type": "string"
+          },
+          "claveSolicitadaEn": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "cobro": {
+            "$ref": "#/components/schemas/Cobro"
+          },
+          "condiciones": {
+            "properties": {
+              "aceptadoEn": {
+                "format": "date-time",
+                "nullable": false,
+                "type": "string"
+              },
+              "ip": {
+                "type": "string"
+              },
+              "version": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "version",
+              "aceptadoEn",
+              "ip"
+            ],
+            "type": "object"
+          },
+          "contacto": {
+            "$ref": "#/components/schemas/Contacto"
+          },
+          "creadoEn": {
+            "format": "date-time",
+            "nullable": false,
+            "type": "string"
+          },
+          "credencialesEn": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "documentos": {
+            "items": {
+              "$ref": "#/components/schemas/DocumentoAdmin"
+            },
+            "type": "array"
+          },
+          "empresa": {
+            "$ref": "#/components/schemas/Empresa"
+          },
+          "enviadoEn": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "estado": {
+            "$ref": "#/components/schemas/EstadoCliente"
+          },
+          "historial": {
+            "items": {
+              "properties": {
+                "accion": {
+                  "type": "string"
+                },
+                "at": {
+                  "format": "date-time",
+                  "nullable": false,
+                  "type": "string"
+                },
+                "nota": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "por": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "at",
+                "por",
+                "accion",
+                "nota"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "id": {
+            "type": "string"
+          },
+          "limites": {
+            "$ref": "#/components/schemas/LimitesCliente"
+          },
+          "nota": {
+            "nullable": true,
+            "type": "string"
+          },
+          "privacidad": {
+            "nullable": true,
+            "properties": {
+              "aceptadoEn": {
+                "format": "date-time",
+                "nullable": false,
+                "type": "string"
+              },
+              "ip": {
+                "type": "string"
+              },
+              "version": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "version",
+              "aceptadoEn",
+              "ip"
+            ],
+            "type": "object"
+          },
+          "prp": {
+            "nullable": true,
+            "properties": {
+              "cargo": {
+                "maxLength": 120,
+                "type": "string"
+              },
+              "es": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "es",
+              "cargo"
+            ],
+            "type": "object"
+          },
+          "titular": {
+            "$ref": "#/components/schemas/Titular"
+          },
+          "titularReal": {
+            "nullable": true,
+            "properties": {
+              "ninguno": {
+                "type": "boolean"
+              },
+              "personas": {
+                "items": {
+                  "properties": {
+                    "dni": {
+                      "pattern": "^[A-Z0-9]{7,12}$",
+                      "type": "string"
+                    },
+                    "nombre": {
+                      "maxLength": 80,
+                      "minLength": 2,
+                      "type": "string"
+                    },
+                    "porcentaje": {
+                      "exclusiveMinimum": true,
+                      "maximum": 100,
+                      "minimum": 25,
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "nombre",
+                    "dni",
+                    "porcentaje"
+                  ],
+                  "type": "object"
+                },
+                "maxItems": 4,
+                "type": "array"
+              }
+            },
+            "required": [
+              "ninguno",
+              "personas"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "id",
+          "estado",
+          "enviadoEn",
+          "empresa",
+          "contacto",
+          "titular",
+          "cobro",
+          "documentos",
+          "limites",
+          "creadoEn",
+          "condiciones",
+          "historial",
+          "actualizadoEn"
+        ],
+        "type": "object"
+      },
+      "ClienteResumen": {
+        "properties": {
+          "actualizadoEn": {
+            "format": "date-time",
+            "nullable": false,
+            "type": "string"
+          },
+          "cif": {
+            "type": "string"
+          },
+          "creadoEn": {
+            "format": "date-time",
+            "nullable": false,
+            "type": "string"
+          },
+          "documentos": {
+            "type": "integer"
+          },
+          "email": {
+            "format": "email",
+            "maxLength": 120,
+            "type": "string"
+          },
+          "enviadoEn": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "estado": {
+            "$ref": "#/components/schemas/EstadoCliente"
+          },
+          "id": {
+            "type": "string"
+          },
+          "nombreComercial": {
+            "type": "string"
+          },
+          "poblacion": {
+            "type": "string"
+          },
+          "razonSocial": {
+            "type": "string"
+          },
+          "telefono": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "razonSocial",
+          "nombreComercial",
+          "cif",
+          "poblacion",
+          "email",
+          "telefono",
+          "estado",
+          "enviadoEn",
+          "documentos",
+          "creadoEn",
+          "actualizadoEn"
+        ],
+        "type": "object"
+      },
+      "Clientes": {
+        "properties": {
+          "clientes": {
+            "items": {
+              "$ref": "#/components/schemas/ClienteResumen"
+            },
+            "type": "array"
+          },
+          "pendientes": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "clientes",
+          "pendientes"
+        ],
+        "type": "object"
+      },
+      "Cobro": {
+        "properties": {
+          "iban": {
+            "pattern": "^[A-Z]{2}\\d{2}[A-Z0-9]{10,30}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "iban"
+        ],
+        "type": "object"
+      },
+      "CodigoGenerado": {
+        "properties": {
+          "codigo": {
+            "type": "string"
+          },
+          "minutos": {
+            "enum": [
+              60
+            ],
+            "type": "integer"
+          }
+        },
+        "required": [
+          "codigo",
+          "minutos"
+        ],
+        "type": "object"
+      },
+      "ConfirmarDocumento": {
+        "properties": {
+          "accion": {
+            "enum": [
+              "confirmar"
+            ],
+            "type": "string"
+          },
+          "etiqueta": {
+            "maxLength": 40,
+            "type": "string"
+          },
+          "nombre": {
+            "maxLength": 120,
+            "type": "string"
+          },
+          "pathname": {
+            "pattern": "^clientes/cli_[A-Za-z0-9_-]+/(?!\\.{1,2}$)[A-Za-z0-9._-]+$(?![\\s\\S])",
+            "type": "string"
+          },
+          "url": {
+            "format": "uri",
+            "pattern": "^https://[a-z0-9-]+\\.private\\.blob\\.vercel-storage\\.com/clientes/cli_[A-Za-z0-9_-]+/(?!\\.{1,2}$)[A-Za-z0-9._-]+$(?![\\s\\S])",
+            "type": "string"
+          }
+        },
+        "required": [
+          "accion",
+          "url",
+          "pathname"
+        ],
+        "type": "object"
+      },
+      "Contacto": {
+        "properties": {
+          "email": {
+            "format": "email",
+            "maxLength": 120,
+            "type": "string"
+          },
+          "emailCierres": {
+            "maxLength": 120,
+            "type": "string"
+          },
+          "persona": {
+            "maxLength": 80,
+            "minLength": 2,
+            "type": "string"
+          },
+          "telefono": {
+            "maxLength": 20,
+            "type": "string"
+          },
+          "telefonoTienda": {
+            "maxLength": 20,
+            "type": "string"
+          }
+        },
+        "required": [
+          "persona",
+          "telefono",
+          "email"
+        ],
+        "type": "object"
+      },
+      "ContactoWeb": {
+        "properties": {
+          "accion": {
+            "enum": [
+              "contacto"
+            ],
+            "type": "string"
+          },
+          "destino": {
+            "enum": [
+              "contabilidad@tequierometales.com",
+              "herramientas@tequierometales.com"
+            ],
+            "type": "string"
+          },
+          "email": {
+            "format": "email",
+            "maxLength": 120,
+            "type": "string"
+          },
+          "empresa": {
+            "maxLength": 120,
+            "type": "string"
+          },
+          "mensaje": {
+            "maxLength": 2000,
+            "type": "string"
+          },
+          "nombre": {
+            "maxLength": 80,
+            "minLength": 2,
+            "type": "string"
+          },
+          "privacidad": {
+            "enum": [
+              true
+            ],
+            "type": "boolean"
+          },
+          "telefono": {
+            "maxLength": 30,
+            "type": "string"
+          },
+          "web": {
+            "maxLength": 200,
+            "type": "string"
+          }
+        },
+        "required": [
+          "accion",
+          "nombre",
+          "telefono",
+          "email",
+          "destino",
+          "privacidad"
+        ],
+        "type": "object"
+      },
+      "CorreoMensaje": {
+        "nullable": true,
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "nullable": false,
+            "type": "string"
+          },
+          "enviado": {
+            "type": "boolean"
+          },
+          "motivo": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "enviado"
+        ],
+        "type": "object"
+      },
+      "Cuenta": {
+        "properties": {
+          "almacen": {
+            "enum": [
+              "blob",
+              "memoria",
+              null
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "cliente": {
+            "$ref": "#/components/schemas/Cliente"
+          }
+        },
+        "required": [
+          "cliente",
+          "almacen"
+        ],
+        "type": "object"
+      },
+      "DeclaracionPRPAlta": {
+        "properties": {
+          "cargo": {
+            "maxLength": 120,
+            "type": "string"
+          },
+          "es": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "es"
+        ],
+        "type": "object"
+      },
+      "Demo": {
+        "properties": {
+          "accion": {
+            "enum": [
+              "demo"
+            ],
+            "type": "string"
+          },
+          "email": {
+            "format": "email",
+            "maxLength": 120,
+            "type": "string"
+          },
+          "password": {
+            "format": "password",
+            "maxLength": 200,
+            "minLength": 8,
+            "type": "string",
+            "writeOnly": true
+          },
+          "razonSocial": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "accion"
+        ],
+        "type": "object"
+      },
+      "DocumentoAdmin": {
+        "properties": {
+          "almacen": {
+            "enum": [
+              "blob",
+              "memoria"
+            ],
+            "type": "string"
+          },
+          "etiqueta": {
+            "maxLength": 40,
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "nombre": {
+            "maxLength": 120,
+            "type": "string"
+          },
+          "pathname": {
+            "type": "string"
+          },
+          "subidoEn": {
+            "format": "date-time",
+            "nullable": false,
+            "type": "string"
+          },
+          "tamano": {
+            "maximum": 8388608,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "tipo": {
+            "enum": [
+              "application/pdf",
+              "image/jpeg",
+              "image/png",
+              "image/webp"
+            ],
+            "type": "string"
+          },
+          "url": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "etiqueta",
+          "nombre",
+          "tipo",
+          "tamano",
+          "subidoEn",
+          "almacen",
+          "pathname",
+          "url"
+        ],
+        "type": "object"
+      },
+      "DocumentoCliente": {
+        "properties": {
+          "etiqueta": {
+            "maxLength": 40,
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "nombre": {
+            "maxLength": 120,
+            "type": "string"
+          },
+          "subidoEn": {
+            "format": "date-time",
+            "nullable": false,
+            "type": "string"
+          },
+          "tamano": {
+            "maximum": 8388608,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "tipo": {
+            "enum": [
+              "application/pdf",
+              "image/jpeg",
+              "image/png",
+              "image/webp"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "etiqueta",
+          "nombre",
+          "tipo",
+          "tamano",
+          "subidoEn"
+        ],
+        "type": "object"
+      },
+      "DocumentoLocal": {
+        "properties": {
+          "accion": {
+            "enum": [
+              "local"
+            ],
+            "type": "string"
+          },
+          "base64": {
+            "format": "byte",
+            "type": "string"
+          },
+          "etiqueta": {
+            "maxLength": 40,
+            "type": "string"
+          },
+          "nombre": {
+            "maxLength": 120,
+            "type": "string"
+          },
+          "tipo": {
+            "enum": [
+              "application/pdf",
+              "image/jpeg",
+              "image/png",
+              "image/webp"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "accion",
+          "base64"
+        ],
+        "type": "object"
+      },
+      "Empresa": {
+        "properties": {
+          "cif": {
+            "pattern": "^[A-Z0-9][0-9]{7}[A-Z0-9]$",
+            "type": "string"
+          },
+          "cp": {
+            "pattern": "^\\d{5}$",
+            "type": "string"
+          },
+          "direccion": {
+            "maxLength": 160,
+            "minLength": 4,
+            "type": "string"
+          },
+          "direccionTienda": {
+            "maxLength": 160,
+            "type": "string"
+          },
+          "iae": {
+            "maxLength": 20,
+            "type": "string"
+          },
+          "nombreComercial": {
+            "maxLength": 80,
+            "type": "string"
+          },
+          "poblacion": {
+            "maxLength": 80,
+            "minLength": 2,
+            "type": "string"
+          },
+          "provincia": {
+            "maxLength": 60,
+            "minLength": 2,
+            "type": "string"
+          },
+          "razonSocial": {
+            "maxLength": 120,
+            "minLength": 2,
+            "type": "string"
+          },
+          "registro": {
+            "maxLength": 40,
+            "type": "string"
+          }
+        },
+        "required": [
+          "razonSocial",
+          "cif",
+          "direccion",
+          "poblacion",
+          "provincia",
+          "cp"
+        ],
+        "type": "object"
+      },
+      "Entrar": {
+        "properties": {
+          "accion": {
+            "enum": [
+              "entrar"
+            ],
+            "type": "string"
+          },
+          "email": {
+            "format": "email",
+            "maxLength": 120,
+            "type": "string"
+          },
+          "password": {
+            "format": "password",
+            "type": "string",
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "accion",
+          "email",
+          "password"
+        ],
+        "type": "object"
+      },
+      "EnviarSolicitud": {
+        "properties": {
+          "accion": {
+            "enum": [
+              "enviar"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "accion"
+        ],
+        "type": "object"
+      },
+      "Error": {
+        "properties": {
+          "currentVersion": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "details": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "error": {
+            "type": "string"
+          },
+          "retryAfter": {
+            "type": "integer"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "updatedBy": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "type": "object"
+      },
+      "Escenario": {
+        "properties": {
+          "name": {
+            "maxLength": 40,
+            "type": "string"
+          },
+          "savedAt": {
+            "format": "date-time",
+            "nullable": false,
+            "type": "string"
+          },
+          "savedBy": {
+            "type": "string"
+          },
+          "snapshot": {
+            "$ref": "#/components/schemas/FormulaSnapshot"
+          }
+        },
+        "required": [
+          "name",
+          "snapshot",
+          "savedAt",
+          "savedBy"
+        ],
+        "type": "object"
+      },
+      "Escenarios": {
+        "properties": {
+          "max": {
+            "enum": [
+              12
+            ],
+            "type": "integer"
+          },
+          "scenarios": {
+            "items": {
+              "$ref": "#/components/schemas/Escenario"
+            },
+            "maxItems": 12,
+            "type": "array"
+          }
+        },
+        "required": [
+          "scenarios",
+          "max"
+        ],
+        "type": "object"
+      },
+      "EstadisticaDia": {
+        "properties": {
+          "max": {
+            "type": "number"
+          },
+          "media": {
+            "type": "number"
+          },
+          "min": {
+            "type": "number"
+          },
+          "n": {
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "media",
+          "min",
+          "max",
+          "n"
+        ],
+        "type": "object"
+      },
+      "EstadoCliente": {
+        "enum": [
+          "pendiente",
+          "documentacion",
+          "aprobado",
+          "rechazado"
+        ],
+        "type": "string"
+      },
+      "EtiquetarDocumento": {
+        "properties": {
+          "accion": {
+            "enum": [
+              "etiqueta"
+            ],
+            "type": "string"
+          },
+          "etiqueta": {
+            "maxLength": 40,
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "accion",
+          "id"
+        ],
+        "type": "object"
+      },
+      "Fixing": {
+        "properties": {
+          "gold": {
+            "type": "number"
+          },
+          "silver": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "gold",
+          "silver"
+        ],
+        "type": "object"
+      },
+      "FixingPublicacion": {
+        "nullable": true,
+        "properties": {
+          "at": {
+            "format": "int64",
+            "nullable": true,
+            "type": "integer"
+          },
+          "gold": {
+            "type": "number"
+          },
+          "silver": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "gold",
+          "silver"
+        ],
+        "type": "object"
+      },
+      "FormulaSnapshot": {
+        "properties": {
+          "divisor": {
+            "maximum": 1000,
+            "minimum": 1,
+            "type": "number"
+          },
+          "gold": {
+            "items": {
+              "$ref": "#/components/schemas/LeyFormula"
+            },
+            "maxItems": 24,
+            "minItems": 1,
+            "type": "array"
+          },
+          "refreshSeconds": {
+            "default": 60,
+            "maximum": 86400,
+            "minimum": 30,
+            "type": "integer"
+          },
+          "silver": {
+            "items": {
+              "$ref": "#/components/schemas/LeyFormula"
+            },
+            "maxItems": 24,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "divisor",
+          "gold",
+          "silver"
+        ],
+        "type": "object"
+      },
+      "Formulas": {
+        "properties": {
+          "divisor": {
+            "maximum": 1000,
+            "minimum": 1,
+            "type": "number"
+          },
+          "fixingAtPublish": {
+            "$ref": "#/components/schemas/FixingPublicacion"
+          },
+          "gold": {
+            "items": {
+              "$ref": "#/components/schemas/LeyFormula"
+            },
+            "maxItems": 24,
+            "minItems": 1,
+            "type": "array"
+          },
+          "refreshSeconds": {
+            "default": 60,
+            "maximum": 86400,
+            "minimum": 30,
+            "type": "integer"
+          },
+          "silver": {
+            "items": {
+              "$ref": "#/components/schemas/LeyFormula"
+            },
+            "maxItems": 24,
+            "minItems": 1,
+            "type": "array"
+          },
+          "source": {
+            "enum": [
+              "store",
+              "defaults",
+              "fallback"
+            ],
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "updatedBy": {
+            "nullable": true,
+            "type": "string"
+          },
+          "version": {
+            "nullable": true,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "divisor",
+          "refreshSeconds",
+          "gold",
+          "silver",
+          "version",
+          "updatedAt",
+          "updatedBy",
+          "fixingAtPublish"
+        ],
+        "type": "object"
+      },
+      "GenerarCodigo": {
+        "properties": {
+          "accion": {
+            "enum": [
+              "clave"
+            ],
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "accion",
+          "id"
+        ],
+        "type": "object"
+      },
+      "GuardarEscenario": {
+        "properties": {
+          "name": {
+            "maxLength": 40,
+            "minLength": 1,
+            "type": "string"
+          },
+          "snapshot": {
+            "$ref": "#/components/schemas/FormulaSnapshot"
+          }
+        },
+        "required": [
+          "name",
+          "snapshot"
+        ],
+        "type": "object"
+      },
+      "Historial": {
+        "properties": {
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/Publicacion"
+            },
+            "maxItems": 50,
+            "type": "array"
+          }
+        },
+        "required": [
+          "entries"
+        ],
+        "type": "object"
+      },
+      "LeyFormula": {
+        "properties": {
+          "enCierre": {
+            "default": true,
+            "type": "boolean"
+          },
+          "enWeb": {
+            "default": true,
+            "type": "boolean"
+          },
+          "f1": {
+            "maximum": 2,
+            "minimum": 0.01,
+            "type": "number"
+          },
+          "f2": {
+            "maximum": 2,
+            "minimum": 0.01,
+            "type": "number"
+          },
+          "f3": {
+            "default": 0,
+            "maximum": 100,
+            "minimum": -100,
+            "type": "number"
+          },
+          "fineness": {
+            "maximum": 1000,
+            "minimum": 1,
+            "type": "number"
+          },
+          "key": {
+            "pattern": "^[a-z][a-z0-9_]{1,23}$",
+            "type": "string"
+          },
+          "label": {
+            "maxLength": 48,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "fineness",
+          "f1",
+          "f2"
+        ],
+        "type": "object"
+      },
+      "LeyPublica": {
+        "properties": {
+          "fineness": {
+            "type": "number"
+          },
+          "key": {
+            "pattern": "^[a-z][a-z0-9_]{1,23}$",
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "pricePerGram": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "fineness",
+          "pricePerGram"
+        ],
+        "type": "object"
+      },
+      "LimitesCliente": {
+        "properties": {
+          "porCierre": {
+            "default": 5000,
+            "maximum": 1000000,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "LoginAdmin": {
+        "properties": {
+          "password": {
+            "format": "password",
+            "maxLength": 256,
+            "type": "string",
+            "writeOnly": true
+          },
+          "username": {
+            "maxLength": 64,
+            "type": "string"
+          }
+        },
+        "required": [
+          "username",
+          "password"
+        ],
+        "type": "object"
+      },
+      "MarcarMensaje": {
+        "properties": {
+          "accion": {
+            "enum": [
+              "mensaje"
+            ],
+            "type": "string"
+          },
+          "atendido": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "accion",
+          "id",
+          "atendido"
+        ],
+        "type": "object"
+      },
+      "MediaDia": {
+        "properties": {
+          "apertura": {
+            "type": "string"
+          },
+          "cierre": {
+            "type": "string"
+          },
+          "enCurso": {
+            "type": "boolean"
+          },
+          "fecha": {
+            "format": "date",
+            "type": "string"
+          },
+          "festivo": {
+            "nullable": true,
+            "type": "string"
+          },
+          "fuente": {
+            "enum": [
+              "muestras",
+              "resumen",
+              null
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "laborable": {
+            "type": "boolean"
+          },
+          "media": {
+            "$ref": "#/components/schemas/ResumenDia"
+          },
+          "ventana": {
+            "properties": {
+              "desde": {
+                "format": "date-time",
+                "nullable": false,
+                "type": "string"
+              },
+              "hasta": {
+                "format": "date-time",
+                "nullable": false,
+                "type": "string"
+              }
+            },
+            "required": [
+              "desde",
+              "hasta"
+            ],
+            "type": "object"
+          },
+          "zona": {
+            "enum": [
+              "Atlantic/Canary"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "fecha",
+          "zona",
+          "apertura",
+          "cierre",
+          "ventana",
+          "laborable",
+          "festivo",
+          "enCurso",
+          "fuente",
+          "media"
+        ],
+        "type": "object"
+      },
+      "MensajeContacto": {
+        "properties": {
+          "atendido": {
+            "type": "boolean"
+          },
+          "atendidoEn": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "atendidoPor": {
+            "nullable": true,
+            "type": "string"
+          },
+          "correo": {
+            "$ref": "#/components/schemas/CorreoMensaje"
+          },
+          "creadoEn": {
+            "format": "date-time",
+            "nullable": false,
+            "type": "string"
+          },
+          "destino": {
+            "enum": [
+              "contabilidad@tequierometales.com",
+              "herramientas@tequierometales.com"
+            ],
+            "type": "string"
+          },
+          "email": {
+            "format": "email",
+            "type": "string"
+          },
+          "empresa": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "mensaje": {
+            "maxLength": 2000,
+            "type": "string"
+          },
+          "nombre": {
+            "type": "string"
+          },
+          "privacidad": {
+            "nullable": true,
+            "properties": {
+              "aceptadoEn": {
+                "format": "date-time",
+                "nullable": false,
+                "type": "string"
+              },
+              "version": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "version",
+              "aceptadoEn"
+            ],
+            "type": "object"
+          },
+          "telefono": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "creadoEn",
+          "nombre",
+          "empresa",
+          "telefono",
+          "email",
+          "mensaje",
+          "destino",
+          "privacidad",
+          "correo",
+          "atendido",
+          "atendidoEn",
+          "atendidoPor"
+        ],
+        "type": "object"
+      },
+      "MensajeResumen": {
+        "properties": {
+          "atendido": {
+            "type": "boolean"
+          },
+          "correo": {
+            "nullable": true,
+            "properties": {
+              "enviado": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "enviado"
+            ],
+            "type": "object"
+          },
+          "creadoEn": {
+            "format": "date-time",
+            "nullable": false,
+            "type": "string"
+          },
+          "destino": {
+            "enum": [
+              "contabilidad@tequierometales.com",
+              "herramientas@tequierometales.com"
+            ],
+            "type": "string"
+          },
+          "email": {
+            "format": "email",
+            "type": "string"
+          },
+          "empresa": {
+            "type": "string"
+          },
+          "extracto": {
+            "maxLength": 160,
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "nombre": {
+            "type": "string"
+          },
+          "telefono": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "creadoEn",
+          "nombre",
+          "empresa",
+          "telefono",
+          "email",
+          "destino",
+          "extracto",
+          "correo",
+          "atendido"
+        ],
+        "type": "object"
+      },
+      "Mensajes": {
+        "properties": {
+          "conservarDias": {
+            "enum": [
+              183
+            ],
+            "type": "integer"
+          },
+          "mensajes": {
+            "items": {
+              "$ref": "#/components/schemas/MensajeResumen"
+            },
+            "type": "array"
+          },
+          "pendientes": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "mensajes",
+          "pendientes",
+          "conservarDias"
+        ],
+        "type": "object"
+      },
+      "Muestra": {
+        "properties": {
+          "fixing": {
+            "$ref": "#/components/schemas/Fixing"
+          },
+          "gold": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object"
+          },
+          "silver": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object"
+          },
+          "t": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "version": {
+            "nullable": true,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "t",
+          "fixing",
+          "version",
+          "gold",
+          "silver"
+        ],
+        "type": "object"
+      },
+      "Ok": {
+        "properties": {
+          "ok": {
+            "enum": [
+              true
+            ],
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "type": "object"
+      },
+      "Olvide": {
+        "properties": {
+          "accion": {
+            "enum": [
+              "olvide"
+            ],
+            "type": "string"
+          },
+          "email": {
+            "format": "email",
+            "maxLength": 120,
+            "type": "string"
+          }
+        },
+        "required": [
+          "accion",
+          "email"
+        ],
+        "type": "object"
+      },
+      "PedirDocumentacion": {
+        "properties": {
+          "accion": {
+            "enum": [
+              "documentacion"
+            ],
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "limites": {
+            "$ref": "#/components/schemas/LimitesCliente"
+          },
+          "nota": {
+            "maxLength": 400,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "accion",
+          "id",
+          "nota"
+        ],
+        "type": "object"
+      },
+      "Precios": {
+        "properties": {
+          "change": {
+            "properties": {
+              "gold": {
+                "type": "number"
+              },
+              "silver": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "gold",
+              "silver"
+            ],
+            "type": "object"
+          },
+          "fetchedAt": {
+            "format": "int64",
+            "nullable": true,
+            "type": "integer"
+          },
+          "fixing": {
+            "$ref": "#/components/schemas/Fixing"
+          },
+          "formulasRespaldo": {
+            "type": "boolean"
+          },
+          "formulasVersion": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "gold": {
+            "items": {
+              "$ref": "#/components/schemas/LeyPublica"
+            },
+            "type": "array"
+          },
+          "refreshSeconds": {
+            "type": "integer"
+          },
+          "silver": {
+            "items": {
+              "$ref": "#/components/schemas/LeyPublica"
+            },
+            "type": "array"
+          },
+          "stale": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "fixing",
+          "change",
+          "fetchedAt",
+          "stale",
+          "refreshSeconds",
+          "formulasVersion",
+          "formulasRespaldo",
+          "gold",
+          "silver"
+        ],
+        "type": "object"
+      },
+      "Publicacion": {
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "nullable": false,
+            "type": "string"
+          },
+          "by": {
+            "type": "string"
+          },
+          "fixing": {
+            "$ref": "#/components/schemas/FixingPublicacion"
+          },
+          "ip": {
+            "type": "string"
+          },
+          "snapshot": {
+            "$ref": "#/components/schemas/FormulaSnapshot"
+          },
+          "version": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "at",
+          "by",
+          "ip",
+          "fixing",
+          "snapshot"
+        ],
+        "type": "object"
+      },
+      "PublicarFormulas": {
+        "properties": {
+          "divisor": {
+            "maximum": 1000,
+            "minimum": 1,
+            "type": "number"
+          },
+          "expectedVersion": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "gold": {
+            "items": {
+              "$ref": "#/components/schemas/LeyFormula"
+            },
+            "maxItems": 24,
+            "minItems": 1,
+            "type": "array"
+          },
+          "refreshSeconds": {
+            "default": 60,
+            "maximum": 86400,
+            "minimum": 30,
+            "type": "integer"
+          },
+          "silver": {
+            "items": {
+              "$ref": "#/components/schemas/LeyFormula"
+            },
+            "maxItems": 24,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "divisor",
+          "gold",
+          "silver"
+        ],
+        "type": "object"
+      },
+      "RechazarCliente": {
+        "properties": {
+          "accion": {
+            "enum": [
+              "rechazar"
+            ],
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "limites": {
+            "$ref": "#/components/schemas/LimitesCliente"
+          },
+          "nota": {
+            "maxLength": 400,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "accion",
+          "id",
+          "nota"
+        ],
+        "type": "object"
+      },
+      "RespuestaCliente": {
+        "properties": {
+          "cliente": {
+            "$ref": "#/components/schemas/Cliente"
+          }
+        },
+        "required": [
+          "cliente"
+        ],
+        "type": "object"
+      },
+      "RespuestaClienteAdmin": {
+        "properties": {
+          "cliente": {
+            "$ref": "#/components/schemas/ClienteAdmin"
+          }
+        },
+        "required": [
+          "cliente"
+        ],
+        "type": "object"
+      },
+      "RespuestaDemo": {
+        "properties": {
+          "cliente": {
+            "$ref": "#/components/schemas/Cliente"
+          },
+          "email": {
+            "format": "email",
+            "maxLength": 120,
+            "type": "string"
+          },
+          "password": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "email",
+          "password",
+          "cliente"
+        ],
+        "type": "object"
+      },
+      "RespuestaMensaje": {
+        "properties": {
+          "mensaje": {
+            "$ref": "#/components/schemas/MensajeContacto"
+          }
+        },
+        "required": [
+          "mensaje"
+        ],
+        "type": "object"
+      },
+      "Restablecer": {
+        "properties": {
+          "accion": {
+            "enum": [
+              "restablecer"
+            ],
+            "type": "string"
+          },
+          "password": {
+            "format": "password",
+            "maxLength": 200,
+            "minLength": 8,
+            "type": "string",
+            "writeOnly": true
+          },
+          "token": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "accion",
+          "token",
+          "password"
+        ],
+        "type": "object"
+      },
+      "ResumenDia": {
+        "nullable": true,
+        "properties": {
+          "desde": {
+            "format": "date-time",
+            "nullable": false,
+            "type": "string"
+          },
+          "fixing": {
+            "properties": {
+              "gold": {
+                "$ref": "#/components/schemas/EstadisticaDia"
+              },
+              "silver": {
+                "$ref": "#/components/schemas/EstadisticaDia"
+              }
+            },
+            "type": "object"
+          },
+          "gold": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/EstadisticaDia"
+            },
+            "type": "object"
+          },
+          "hasta": {
+            "format": "date-time",
+            "nullable": false,
+            "type": "string"
+          },
+          "n": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "silver": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/EstadisticaDia"
+            },
+            "type": "object"
+          }
+        },
+        "required": [
+          "n",
+          "desde",
+          "hasta",
+          "fixing",
+          "gold",
+          "silver"
+        ],
+        "type": "object"
+      },
+      "SalidaAdmin": {
+        "properties": {
+          "ok": {
+            "enum": [
+              true
+            ],
+            "type": "boolean"
+          },
+          "todas": {
+            "enum": [
+              true
+            ],
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "type": "object"
+      },
+      "Salir": {
+        "properties": {
+          "accion": {
+            "enum": [
+              "salir"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "accion"
+        ],
+        "type": "object"
+      },
+      "SalirAdmin": {
+        "properties": {
+          "todas": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "Serie": {
+        "properties": {
+          "days": {
+            "enum": [
+              7,
+              30,
+              90
+            ],
+            "type": "integer"
+          },
+          "samples": {
+            "items": {
+              "$ref": "#/components/schemas/Muestra"
+            },
+            "maxItems": 240,
+            "type": "array"
+          },
+          "total": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "days",
+          "total",
+          "samples"
+        ],
+        "type": "object"
+      },
+      "SesionAdmin": {
+        "properties": {
+          "user": {
+            "$ref": "#/components/schemas/UsuarioAdmin"
+          }
+        },
+        "required": [
+          "user"
+        ],
+        "type": "object"
+      },
+      "Titular": {
+        "properties": {
+          "cargo": {
+            "enum": [
+              "administrador-unico",
+              "administrador-solidario",
+              "administrador-mancomunado",
+              "consejero-delegado",
+              "apoderado"
+            ],
+            "type": "string"
+          },
+          "dni": {
+            "pattern": "^[A-Z0-9]{7,12}$",
+            "type": "string"
+          },
+          "nombre": {
+            "maxLength": 80,
+            "minLength": 2,
+            "type": "string"
+          }
+        },
+        "required": [
+          "nombre",
+          "dni"
+        ],
+        "type": "object"
+      },
+      "TitularAlta": {
+        "properties": {
+          "cargo": {
+            "enum": [
+              "administrador-unico",
+              "administrador-solidario",
+              "administrador-mancomunado",
+              "consejero-delegado",
+              "apoderado"
+            ],
+            "type": "string"
+          },
+          "dni": {
+            "pattern": "^[A-Z0-9]{7,12}$",
+            "type": "string"
+          },
+          "nombre": {
+            "maxLength": 80,
+            "minLength": 2,
+            "type": "string"
+          }
+        },
+        "required": [
+          "nombre",
+          "dni",
+          "cargo"
+        ],
+        "type": "object"
+      },
+      "TitularRealAlta": {
+        "properties": {
+          "ninguno": {
+            "type": "boolean"
+          },
+          "personas": {
+            "items": {
+              "properties": {
+                "dni": {
+                  "pattern": "^[A-Z0-9]{7,12}$",
+                  "type": "string"
+                },
+                "nombre": {
+                  "maxLength": 80,
+                  "minLength": 2,
+                  "type": "string"
+                },
+                "porcentaje": {
+                  "oneOf": [
+                    {
+                      "maximum": 100,
+                      "minimum": 25,
+                      "type": "number"
+                    },
+                    {
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "nombre",
+                "dni",
+                "porcentaje"
+              ],
+              "type": "object"
+            },
+            "maxItems": 4,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "UsuarioAdmin": {
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "rol": {
+            "enum": [
+              "gerente",
+              "administracion"
+            ],
+            "type": "string"
+          },
+          "username": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "username",
+          "name",
+          "rol"
+        ],
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "AdminCookie": {
+        "in": "cookie",
+        "name": "tqm_admin",
+        "type": "apiKey"
+      },
+      "PortalCookie": {
+        "in": "cookie",
+        "name": "tqm_cliente",
+        "type": "apiKey"
+      }
+    }
+  },
+  "openapi": "3.0.3",
+  "paths": {
+    "/api/admin/clientes": {
+      "get": {
+        "operationId": "consultarClientes",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "doc",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "estado",
+            "required": false,
+            "schema": {
+              "enum": [
+                "pendiente",
+                "documentacion",
+                "aprobado",
+                "rechazado"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "vista",
+            "required": false,
+            "schema": {
+              "enum": [
+                "mensajes"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "mensaje",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Clientes"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RespuestaClienteAdmin"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Mensajes"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RespuestaMensaje"
+                    }
+                  ]
+                }
+              },
+              "application/octet-stream": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "application/pdf": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "image/jpeg": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "image/png": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "image/webp": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "headers": {
+              "Content-Disposition": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Content-Security-Policy": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Allow": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminCookie": []
+          }
+        ],
+        "x-actions": []
+      },
+      "put": {
+        "operationId": "gestionarCliente",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "discriminator": {
+                  "mapping": {
+                    "aprobar": "#/components/schemas/AprobarCliente",
+                    "clave": "#/components/schemas/GenerarCodigo",
+                    "documentacion": "#/components/schemas/PedirDocumentacion",
+                    "limites": "#/components/schemas/CambiarLimites",
+                    "mensaje": "#/components/schemas/MarcarMensaje",
+                    "rechazar": "#/components/schemas/RechazarCliente"
+                  },
+                  "propertyName": "accion"
+                },
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/AprobarCliente"
+                  },
+                  {
+                    "$ref": "#/components/schemas/PedirDocumentacion"
+                  },
+                  {
+                    "$ref": "#/components/schemas/RechazarCliente"
+                  },
+                  {
+                    "$ref": "#/components/schemas/CambiarLimites"
+                  },
+                  {
+                    "$ref": "#/components/schemas/GenerarCodigo"
+                  },
+                  {
+                    "$ref": "#/components/schemas/MarcarMensaje"
+                  }
+                ]
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/RespuestaClienteAdmin"
+                    },
+                    {
+                      "$ref": "#/components/schemas/CodigoGenerado"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RespuestaMensaje"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Allow": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminCookie": []
+          }
+        ],
+        "x-actions": [
+          "aprobar",
+          "documentacion",
+          "rechazar",
+          "limites",
+          "clave",
+          "mensaje"
+        ]
+      }
+    },
+    "/api/admin/formulas": {
+      "get": {
+        "operationId": "consultarFormulas",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Formulas"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Allow": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminCookie": []
+          }
+        ],
+        "x-actions": []
+      },
+      "put": {
+        "operationId": "publicarFormulas",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublicarFormulas"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Formulas"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Allow": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminCookie": []
+          }
+        ],
+        "x-actions": []
+      }
+    },
+    "/api/admin/history": {
+      "get": {
+        "operationId": "historialFormulas",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Historial"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Allow": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminCookie": []
+          }
+        ],
+        "x-actions": []
+      }
+    },
+    "/api/admin/login": {
+      "post": {
+        "operationId": "entrarAdmin",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginAdmin"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SesionAdmin"
+                }
+              }
+            },
+            "headers": {
+              "Set-Cookie": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Allow": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [],
+        "x-actions": []
+      }
+    },
+    "/api/admin/logout": {
+      "post": {
+        "operationId": "salirAdmin",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SalirAdmin"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalidaAdmin"
+                }
+              }
+            },
+            "headers": {
+              "Set-Cookie": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Allow": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [],
+        "x-actions": []
+      }
+    },
+    "/api/admin/scenarios": {
+      "delete": {
+        "operationId": "borrarEscenario",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BorrarEscenario"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Escenarios"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Allow": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminCookie": []
+          }
+        ],
+        "x-actions": []
+      },
+      "get": {
+        "operationId": "listarEscenarios",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Escenarios"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Allow": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminCookie": []
+          }
+        ],
+        "x-actions": []
+      },
+      "put": {
+        "operationId": "guardarEscenario",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GuardarEscenario"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Escenarios"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Allow": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminCookie": []
+          }
+        ],
+        "x-actions": []
+      }
+    },
+    "/api/admin/series": {
+      "get": {
+        "operationId": "seriePrecios",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "default": 30,
+              "enum": [
+                7,
+                30,
+                90
+              ],
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "fecha",
+            "required": false,
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/Serie"
+                    },
+                    {
+                      "$ref": "#/components/schemas/MediaDia"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Allow": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminCookie": []
+          }
+        ],
+        "x-actions": []
+      }
+    },
+    "/api/admin/session": {
+      "get": {
+        "operationId": "sesionAdmin",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SesionAdmin"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Allow": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AdminCookie": []
+          }
+        ],
+        "x-actions": []
+      }
+    },
+    "/api/portal/cuenta": {
+      "get": {
+        "operationId": "sesionCliente",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Cuenta"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Allow": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "PortalCookie": []
+          }
+        ],
+        "x-actions": []
+      },
+      "post": {
+        "operationId": "gestionarCuenta",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "discriminator": {
+                  "mapping": {
+                    "alta": "#/components/schemas/Alta",
+                    "contacto": "#/components/schemas/ContactoWeb",
+                    "demo": "#/components/schemas/Demo",
+                    "entrar": "#/components/schemas/Entrar",
+                    "enviar": "#/components/schemas/EnviarSolicitud",
+                    "olvide": "#/components/schemas/Olvide",
+                    "restablecer": "#/components/schemas/Restablecer",
+                    "salir": "#/components/schemas/Salir"
+                  },
+                  "propertyName": "accion"
+                },
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Alta"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Entrar"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Salir"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Olvide"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Restablecer"
+                  },
+                  {
+                    "$ref": "#/components/schemas/EnviarSolicitud"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Demo"
+                  },
+                  {
+                    "$ref": "#/components/schemas/ContactoWeb"
+                  }
+                ]
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/Cuenta"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Ok"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RespuestaDemo"
+                    }
+                  ]
+                }
+              }
+            },
+            "headers": {
+              "Set-Cookie": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Cuenta"
+                }
+              }
+            },
+            "headers": {
+              "Set-Cookie": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Allow": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "PortalCookie": []
+          }
+        ],
+        "x-actions": [
+          "alta",
+          "entrar",
+          "salir",
+          "olvide",
+          "restablecer",
+          "enviar",
+          "demo",
+          "contacto"
+        ]
+      }
+    },
+    "/api/portal/documentos": {
+      "delete": {
+        "operationId": "borrarDocumento",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BorrarDocumento"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaCliente"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Allow": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "PortalCookie": []
+          }
+        ],
+        "x-actions": []
+      },
+      "post": {
+        "operationId": "gestionarDocumento",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/ConfirmarDocumento"
+                  },
+                  {
+                    "$ref": "#/components/schemas/DocumentoLocal"
+                  },
+                  {
+                    "$ref": "#/components/schemas/EtiquetarDocumento"
+                  },
+                  {
+                    "$ref": "#/components/schemas/BlobToken"
+                  },
+                  {
+                    "$ref": "#/components/schemas/BlobUploaded"
+                  }
+                ]
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/RespuestaCliente"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BlobTokenRespuesta"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BlobUploadedRespuesta"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Allow": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "PortalCookie": []
+          }
+        ],
+        "x-actions": [
+          "confirmar",
+          "local",
+          "etiqueta"
+        ]
+      }
+    },
+    "/api/prices": {
+      "get": {
+        "operationId": "consultarPrecios",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Precios"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Allow": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [],
+        "x-actions": []
+      },
+      "head": {
+        "operationId": "cabecerasPrecios",
+        "parameters": [],
+        "responses": {
+          "200": {},
+          "503": {}
+        },
+        "security": [],
+        "x-actions": []
+      }
+    }
+  },
+  "x-baseline-review": {
+    "reason": "Formulario de contacto: accion contacto en la cuenta del portal y Mensajes de la web en el panel (vista=mensajes, mensaje=ID, accion mensaje). Variantes nuevas, ninguna eliminada."
+  }
+}

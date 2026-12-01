@@ -13,7 +13,10 @@ El pago y la facturación no se tocan: siguen en el ERP, como hasta ahora.
 
 > **Estado.** La Fase 1 está construida y probada de punta a punta: alta con
 > revisión, documentos en Vercel Blob, y solicitud de cierre con su bandeja de
-> confirmación. Lo siguiente sería la Fase 2 (autoservicio con límites).
+> confirmación. Encima va la ventana de cierre de una sola pantalla —los gramos
+> de cada ley, el precio por gramo y cerrar o pedir adelanto—, el horario de
+> 7:00 a 17:00 y los correos. Los cierres siguen **aplazados para producción**:
+> el código está, pero no se publican hasta resolver lo que señala la guía.
 
 ---
 
@@ -28,12 +31,19 @@ los campos concretos se ajustan sin tocar el resto del circuito.
 
 | Bloque | Campos |
 |---|---|
-| Empresa | Razón social, CIF, nombre comercial, dirección fiscal, epígrafe de IAE |
-| Contacto | Persona de contacto, teléfono, correo, teléfono de la tienda |
-| Titularidad | Administrador o apoderado, DNI |
+| Empresa | Razón social, CIF, nombre comercial, dirección fiscal, epígrafe de IAE; dirección de la tienda si no es la fiscal y nº de registro de la actividad, los dos opcionales |
+| Contacto | Persona de contacto, teléfono, correo, teléfono de la tienda y, si se quiere, otro correo para los resúmenes de cierre |
+| Quién firma | Administrador o apoderado, su DNI y su cargo (administrador único, solidario, mancomunado, consejero delegado o apoderado) |
+| Titular real | Las personas con más del 25 % de la empresa —nombre, DNI y porcentaje, hasta cuatro— o la casilla de que nadie lo supera |
+| Cargo público | Si alguna de esas personas, o el administrador, tiene o ha tenido un cargo público relevante; si es que sí, cuál |
 | Cobro | IBAN (solo para preparar el pago en el ERP; el portal no mueve dinero) |
 | Documentos | Hasta 10 archivos |
-| Condiciones | Aceptación expresa, con la versión, la fecha y la hora guardadas |
+| Condiciones y privacidad | Dos aceptaciones separadas, cada una con su versión, fecha, hora e IP |
+
+El titular real y el cargo público son lo que pide la prevención del blanqueo a
+quien compra metales preciosos. Las tiendas que se dieron de alta antes no los
+tienen: el portal los enseña como «sin indicar» y el panel los marca para
+pedirlos con *Pedir documentación*.
 
 ### Los documentos
 
@@ -87,67 +97,104 @@ Todo queda registrado: quién aprobó, cuándo y desde dónde.
 
 ### Lo que ve el cliente
 
-Los precios en vivo y el lote montado en **dos pasos**: *Quilataje* y
-*Resumen*.
+El panel de la tienda tiene dos sitios, en la barra de arriba: **Cierres**, que
+es a lo que se viene, y **Tu cuenta**, con sus datos y la documentación.
 
-En el primero, una casilla por cada ley que compramos —oro y plata en dos
-pestañas—, cada una con su precio por gramo a la vista y un campo de peso con
-sus botones de **−** y **+** (las flechas del teclado hacen lo mismo). El oro se
-mueve de gramo en gramo y la plata de cien en cien, que es como se pesa cada
-uno. El **importe se rellena solo** en cuanto hay peso, la casilla se enciende
-para que se vea de un vistazo lo que lleva el lote, y abajo el **subtotal** con
-los gramos y el total en grande.
+En *Cierres*, la banda dice si ahora se puede cerrar («Cierres abiertos hasta las
+17:00 · hora de Canarias», o cuándo se abre), el botón **Nuevo cierre** y la
+cotización del 18k. Debajo, el historial de sus cierres y, al lado, la tarifa
+de hoy por ley, con el 21k y el 8k, que la web no anuncia.
 
-No hay nada que aprender ni formato que respetar: el peso va en la ley que le
-toca. Si en un campo se escribe algo que no es un peso, esa casilla se marca en
-rojo y **Siguiente** espera hasta que se arregle.
+**Nuevo cierre** abre una ventana encima del panel —a pantalla completa en el
+móvil— con dos tablas, oro y plata, en este orden:
 
-El segundo paso es el resumen —ley, gramos, € por gramo e importe— con el total
-y el aviso de la reserva. Desde ahí se vuelve atrás a corregir o se pide el
-cierre.
+- Oro: 24k, 22k, 21,6k, 21k, 18k, 14k, 10k, 9k, 8k
+- Plata: 1000, 925, 900, 835, 800
 
-Al pulsar **Solicitar cierre**:
+Cada ley lleva su casilla de gramos —con **−** y **+**: el oro de gramo en gramo
+y la plata de cien en cien— y, al lado, **el precio por gramo que se le va a
+pagar**. Ni importe por línea ni total: el importe sale del pesaje y el ensayo
+en la casa, y un total en pantalla se toma por lo que se va a cobrar. La ley que
+lleva peso se marca; lo que no es un peso se marca en rojo y no deja enviar.
 
-1. Se congela el precio de ese instante y **se reserva 60 minutos** (o lo que
-   diga la ficha de ese cliente).
-2. La solicitud entra en el panel de TQM.
-3. El cliente ve su referencia (`TQM-2608-0841`) y el estado: *pendiente de
-   confirmación*.
+Al final, **¿Qué quieres hacer?**: *Cerrar metal* o *Pedir adelanto*. Las dos
+fijan el precio por gramo; el adelanto pide además cobrar por adelantado, y las
+condiciones se hablan por teléfono. No hay ninguna marcada de antemano.
+
+**Finalizar y enviar** solo se enciende con al menos una ley con peso, la
+modalidad elegida y dentro del horario. Al enviar:
+
+1. El servidor fija el precio por gramo de ese instante y **lo reserva hasta
+   que TQM decida**: la reserva no caduca.
+2. A la tienda le llega **un correo con el resumen y el PDF**, sin importes. No
+   hay más correos: TQM la llama para confirmarlo.
+3. La ventana enseña la referencia (`CIE26-841w`), las leyes con el precio
+   fijado, la modalidad y si el correo salió; si no, el PDF se descarga ahí
+   mismo.
+
+**Cierres desactivados.** TQM puede desactivar los cierres desde el panel (y
+empiezan desactivados). Entonces la banda dice «Ahora mismo no se pueden pedir
+cierres desde aquí», el botón se apaga y la ventana pide que llamen; si alguien
+envía igualmente, el servidor lo rechaza. Lo ya pedido se sigue viendo.
+
+**Horario.** De lunes a viernes, de 7:00 a 17:00, hora de Canarias, salvo los
+festivos que apunta TQM. Fuera de él el botón se apaga y, si alguien envía a las
+17:00:30 una ventana abierta a las 16:58, el servidor lo rechaza, la ventana lo
+explica y conserva lo escrito. Quince minutos antes del cierre, la ventana avisa.
+
+**La tienda no anula.** Si se arrepiente o quiere cambiar algo, llama: TQM
+rechaza la solicitud o la ajusta. Si TQM anula un cierre ya confirmado (por un
+error), la tienda lo ve anulado con el motivo.
+
+**Tarifa de respaldo.** Si en algún momento no se pueden leer las fórmulas
+publicadas, el portal y la ventana de cierre lo avisan: «Ahora mismo calculamos
+con nuestra tarifa de respaldo. Puedes pedir el cierre igualmente: lo
+revisaremos al confirmarlo».
 
 ### Lo que ve TQM
 
-En el panel, una **bandeja de solicitudes** con aviso en el menú. Cada una trae
-el cliente, el desglose, el precio congelado, el total y el tiempo que le queda
-a la reserva. Dos botones: **confirmar** o **rechazar** (con motivo, y con el
-teléfono a mano para lo que haga falta hablar).
+Un **correo** con cada solicitud (a `CORREO_AVISOS`): la tienda, sus
+teléfonos, la modalidad y el lote con importes (y un aviso si se valoró con la
+tarifa de respaldo). Y en el panel, aunque no se haya visto el correo, una **franja dorada
+en todas las secciones** mientras quede alguna pendiente, el contador en el
+título de la pestaña y, si se activa en *Opciones*, un sonido y un aviso del
+navegador al entrar una nueva.
+
+La **bandeja** trae el cliente, la modalidad —el adelanto, destacado—, el
+desglose con importes, el precio congelado y el total; las pendientes siempre,
+y el histórico por meses. La ficha tiene el botón **Llamar** y dice si salieron
+los correos. Dos botones: **confirmar** o **rechazar** (con motivo); y un cierre
+confirmado se puede **anular** si hubo un error, también con motivo.
 
 Antes de decidir, el lote **se puede ajustar**: los gramos que diga la báscula,
 el precio por gramo si se ha pactado otro, quitar líneas y añadir leyes que no
 se habían dicho. Lo que pidió el cliente se guarda y se sigue viendo al lado, y
-el cliente ve las dos cosas —lo suyo y lo ajustado— cuando abre su cierre. El
-apartado *Cierres* de [PANEL.md](PANEL.md) lo cuenta entero.
+el cliente ve las dos cosas —lo suyo y lo ajustado, en gramos y precio por
+gramo— cuando abre su cierre. El apartado *Cierres* de [PANEL.md](PANEL.md) lo
+cuenta entero.
 
 ### El precio, sin trampa para ninguno
 
-- Si TQM confirma **dentro de la ventana reservada**, vale el precio congelado.
-- Si se pasa el plazo, la solicitud **se revaloriza** al precio del momento y se
-  vuelve a mostrar antes de confirmar. Nadie firma a ciegas y nadie se come una
-  bajada por una demora.
+- El precio que se fija al enviar **no caduca**: TQM confirma a ese precio (o
+  al del ajuste, si se corrigió el peso o se pactó otro) cuando sea. Es política
+  de la casa.
 - Confirmado el cierre, el precio es ese. Lo que pase después en el mercado da
   igual.
 
 ### Después de confirmar
 
 El cliente ve el cierre confirmado con su desglose y **se descarga el
-justificante en PDF**: una hoja con el lote, el precio de cada ley, el total, la
-cotización que quedó congelada y, si el lote se ajustó, lo que él había pedido.
-No es una factura y el propio documento lo dice.
+justificante en PDF**: una hoja con el lote, los gramos y el precio por gramo
+de cada ley, la modalidad, la cotización que quedó congelada y, si el lote se
+ajustó, cuántos gramos había pedido. Sin importes ni total, y con las horas en
+Canarias. No es una factura y el propio documento lo dice; mientras está
+pendiente, dice que aún no es un cierre.
 
-TQM tiene la operación cuadrada y lista para pasar al ERP: en la ficha del
-cierre hay un **bloque de datos** con una fila por línea del lote —punto y coma
-y coma decimal, sin separador de miles— que se copia de un botón o se descarga
-en CSV. El PDF y el CSV salen del mismo sitio, así que el papel del cliente y lo
-que entra en contabilidad no pueden discrepar.
+TQM tiene la operación cuadrada y lista para pasar al ERP: su PDF sí lleva
+importes y total, y en la ficha del cierre hay un **bloque de datos** con una
+fila por línea del lote —punto y coma y coma decimal, sin separador de miles—
+que se copia de un botón o se descarga en CSV. El PDF y el CSV salen del mismo
+sitio, así que el papel y lo que entra en contabilidad no pueden discrepar.
 
 Lo que llegue después —recepción, pesaje, ensayo y pago— sigue como hasta ahora.
 La conciliación de *cerrado contra recibido* es Fase 3.
@@ -188,12 +235,15 @@ no se firma con un dato dudoso.
 ### Protección
 
 Lo mismo que ya protege el panel, aplicado al portal: contraseñas con hash
-scrypt, cookie `HttpOnly` propia, límite de intentos por IP, comprobación de
+scrypt, cookie `HttpOnly` propia, límite de intentos por IP y por cuenta (10 fallos
+en 15 minutos bloquean esa cuenta ese rato; *He olvidado la contraseña* sigue
+funcionando), comprobación de
 origen en todo lo que modifica datos, y validación campo a campo de lo que
 llega. Los documentos, privados y servidos solo con sesión.
 
 **Contraseñas olvidadas**: hay dos caminos y son el mismo mecanismo, un código
-de un solo uso que caduca en una hora.
+de un solo uso que caduca en una hora. Solo vale el último que se pidió (o que
+generó TQM), y ninguno anterior a un cambio de contraseña.
 
 - **Solo**: en el acceso, *He olvidado la contraseña*. Se pide el correo y sale
   un enlace. La respuesta es idéntica exista la cuenta o no, para que esto no
@@ -222,8 +272,13 @@ El envío de correo es **opcional y enchufable** (`RESEND_API_KEY` y
 |---|---|
 | Dónde viven los documentos | **Vercel Blob**, con acceso privado. El navegador sube directo al almacén, así que un PDF escaneado no choca con el tope de 4,5 MB por petición de las funciones. |
 | Orden de entrega | Primero el alta con revisión —ya está—, después la solicitud de cierre. |
-| Reserva de precio | **60 minutos**, y ajustable cliente a cliente desde su ficha (entre 5 minutos y 24 horas). |
+| Reserva de precio | No caduca: el precio vale hasta que TQM confirma o rechaza. |
 | Límite por cierre | 5.000 € de partida, también por cliente. En esta fase es informativo: todo lo confirma una persona. |
+| Horario | De lunes a viernes, de 7:00 a 17:00, hora de Canarias, salvo festivos, y solo con los cierres activados desde el panel. Lo decide el servidor. |
+| Qué ve la tienda | Gramos y precio por gramo. Ni importes ni totales, tampoco en la API, el correo ni el PDF. |
+| Modalidad | *Cerrar metal* o *Pedir adelanto*, obligatoria y sin opción por defecto. |
+| Correos | A la tienda, solo al enviar, con el PDF; a TQM, el aviso. La confirmación es una llamada. |
+| 21k y 8k | Se compran y salen en el portal, pero no en la web pública. |
 
 Los campos exactos del alta y qué documentos son obligatorios los fija la
 asesoría; el circuito no cambia por eso.
@@ -237,6 +292,13 @@ asesoría; el circuito no cambia por eso.
 3. **Probar el circuito** con una tienda de confianza: que se registre, suba dos
    documentos y los envíe. En el panel aparecerá en **Clientes**, con el aviso
    en el menú.
+4. **Correo.** Para que salgan los resúmenes y los avisos de cierre:
+   `RESEND_API_KEY` y `CORREO_DESDE` (de un dominio verificado en Resend), y
+   `CORREO_AVISOS` con las direcciones de TQM. Sin ellas, las solicitudes se
+   guardan igual y el aviso se ve en el panel.
+5. **Fórmulas del 21k y el 8k.** En producción las fórmulas viven en Redis: se
+   añaden desde *Fórmulas* con «Añadir ley», se colocan en su sitio con las
+   flechas y se les apaga «Web». Los factores de partida son provisionales.
 
 Sin el token de Blob, en Vercel la subida avisa de que falta configurar el
 almacén en lugar de improvisar. En local, sin token, los documentos se guardan
@@ -287,8 +349,13 @@ Para probar el circuito completo tal y como lo verá un cliente de verdad
 la cuenta desde el portal y se aprueba desde `/admin`, con las credenciales de
 `ADMIN_USER` y `ADMIN_PASSWORD`.
 
-## 6. Lo que queda de la Fase 1
+## 6. Lo que queda
 
-La **solicitud de cierre**: los dos pasos donde el cliente reparte los gramos
-por quilataje y revisa el resumen, la reserva de precio y la bandeja de
-confirmación en el panel. El apartado 2 de este documento es su diseño.
+Publicar los cierres. Está todo construido y probado, pero sigue **aplazado
+para producción** hasta resolver lo que señala la guía (la auditoría del
+17/09/2026, probar una subida real de documentos con un almacén de pruebas y
+configurar el correo). La política de seguridad del portal ya permite la subida
+en local; en producción sigue la anterior hasta que se publique.
+
+Para probarlo a cualquier hora en local: `CIERRES_HORARIO_FORZADO=abierto` (o
+`cerrado`) en `.env.local`. En Vercel esa variable no hace nada.

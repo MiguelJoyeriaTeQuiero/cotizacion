@@ -6,6 +6,8 @@
 
 Este informe contiene **42 puntos de revisión y mejora**. No son 42 vulnerabilidades: incluye seguridad, integridad comercial, rendimiento, experiencia de uso y mantenibilidad. Las prioridades expresan el orden recomendado de trabajo, no una puntuación CVSS.
 
+**Seguimiento del 18/09/2026:** SEC-01 está corregido en el árbol de trabajo y tiene pruebas de regresión con el SDK real y transporte Blob simulado. No se ha desplegado ni comprobado contra un almacén real. Los resultados del 17/09 y su inventario se conservan como evidencia histórica; los demás hallazgos no se consideran corregidos por este cambio.
+
 - **P1:** corregir antes de activar en producción la funcionalidad afectada. Los P1 exclusivos de cierres se aplazan hasta su lanzamiento.
 - **P2:** abordar a continuación; afecta protección, disponibilidad, exactitud o agilidad de desarrollo.
 - **P3:** optimización o consolidación posterior.
@@ -39,15 +41,17 @@ No he identificado una ejecución de código remoto, una inyección SQL ni una X
 
 ## Seguridad
 
-**SEC-01 · P1 · Un cliente puede asociar y solicitar el borrado de un documento ajeno. Reproducido.**
+**SEC-01 · P1 · Asociación y borrado de documento ajeno. Corregido en código el 18/09/2026; pendiente de validar en el entorno de despliegue.**
 
 Ubicación: [confirmación del documento](C:/Users/itjoy/Desarrollo/tqm-web/api/portal/documentos.js:100), [borrado desde el expediente](C:/Users/itjoy/Desarrollo/tqm-web/api/portal/documentos.js:43), [verificación en Blob](C:/Users/itjoy/Desarrollo/tqm-web/api/_lib/documentos.js:42).
 
-Se valida que el `pathname` recibido empiece por la carpeta del cliente, pero se consulta y guarda una `url` independiente, también enviada por el navegador. No se comprueba que ambos identifiquen el mismo objeto ni que los metadatos reales correspondan al propietario autenticado. Un cliente cuyo expediente sea editable y que conozca la URL de otro documento puede incorporarla a su expediente con un pathname propio y después pedir su eliminación. La validación de un archivo inválido también puede intentar eliminarlo antes de verificar su propiedad.
+Comportamiento auditado el 17/09: se validaba que el `pathname` recibido empezase por la carpeta del cliente, pero se consultaba y guardaba una `url` independiente enviada por el navegador. No se comprobaba que ambos identificasen el mismo objeto ni que los metadatos reales correspondiesen al propietario autenticado. Un cliente con expediente editable y conocimiento de una URL ajena podía asociarla y después pedir su eliminación. La validación de un archivo inválido también podía intentar eliminarlo antes de verificar su propiedad.
 
-La reproducción `S01` devuelve 200 al asociar y al borrar y registra la petición de borrado de una URL ajena en un Blob simulado. **No demuestra que las URL aleatorias sean adivinables ni una lectura directa del contenido por el cliente.** El SDK restringe destinos Blob: no lo presento como SSRF arbitraria hacia Internet.
+La reproducción histórica `S01` devolvió 200 al asociar y al borrar y registró la petición de borrado de una URL ajena en un Blob simulado. **No demuestra que las URL aleatorias sean adivinables ni una lectura directa del contenido por el cliente.** El SDK restringe destinos Blob: no lo presento como SSRF arbitraria hacia Internet. El script histórico conserva esa expectativa vulnerable y ya no debe reproducir S01; las regresiones actuales viven en `scripts/contracts/document-cases.mjs`.
 
-Corrección: reservar en servidor un identificador de subida y su ruta; comprobar almacén, ruta canónica y propietario con los metadatos reales; asociar mediante ese identificador, no mediante una pareja de cadenas confiada al navegador. Ninguna verificación debe borrar un archivo antes de autorizar el acceso. Prueba de aceptación: una cuenta A no puede asociar, leer indirectamente ni borrar un objeto de B aunque conozca su URL.
+Corrección aplicada: autorización compartida de ruta canónica y cliente, metadatos consultados por ruta en el almacén del servidor y coincidencia exacta con la URL antes de registrar. Lectura administrativa y borrado repiten la comprobación, también para referencias antiguas. Los tokens no permiten sobrescritura; el borrado usa el ETag comprobado, conserva la referencia y devuelve 503 si no se completa. La validación de contenido no borra objetos. Se mantiene el protocolo del portal, sin introducir reservas de subida; cuotas/reservas y limpieza de abandonados siguen en SEC-09.
+
+Aceptación local automatizada: una cuenta A no puede asociar un objeto de B aunque conozca su URL; tampoco leerlo indirectamente desde un expediente contaminado ni borrarlo. Se comprueban rutas manipuladas, otro almacén, metadatos inconsistentes, uso válido y errores de versión, con datos sintéticos y sin red. No se han revisado ni migrado documentos reales existentes.
 
 **SEC-02 · P1 · El código de recuperación se puede consumir simultáneamente dos veces. Reproducido.**
 
@@ -110,6 +114,8 @@ Corrección: límites efectivos en el adaptador del runtime y validación de esq
 Ubicación: [emisión de tokens](C:/Users/itjoy/Desarrollo/tqm-web/api/portal/documentos.js:58), [borrado tolerante a fallos](C:/Users/itjoy/Desarrollo/tqm-web/api/_lib/documentos.js:111).
 
 El límite de diez documentos mira los ya asociados al expediente. Se pueden solicitar autorizaciones de subida sin completar esa asociación, acumulando objetos y coste. No existe reserva atómica de bytes/documentos pendientes ni el límite agregado de 40 MB descrito en la documentación. Los borrados fallidos y las subidas abandonadas pueden dejar huérfanos.
+
+Seguimiento 18/09: tras SEC-01, un borrado fallido conserva la referencia en el expediente y devuelve 503. La validación ya no elimina archivos automáticamente. Continúan pendientes las cuotas agregadas, reservas, limpieza de subidas abandonadas y consistencia entre Blob y el guardado del expediente.
 
 Corrección: cupo por cuenta de archivos, bytes y frecuencia; reservarlo al autorizar y liberarlo al finalizar/caducar; limpieza de huérfanos con reintentos y registro. Comprobar propietario antes de limpiar. La firma inicial del archivo no prueba que un PDF o una imagen sean íntegros o seguros: incorporar validación estructural y, según el tratamiento previsto, cuarentena/análisis de archivos. No he demostrado una XSS de documentos; el visor administrativo ya incorpora aislamiento.
 

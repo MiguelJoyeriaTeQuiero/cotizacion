@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="color-scheme" content="light">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Verificación de la API · TQM</title>
+  <link rel="stylesheet" href="/docs/styles.css">
+</head>
+<body>
+  <header class="docs-header">
+    <a class="brand" href="/docs/">TQM <span>Documentación</span></a>
+    <nav aria-label="Documentación"><a href="/docs/">API / Swagger</a><a href="/docs/verificacion" aria-current="page">Verificación</a><a href="/docs/guia">Guía del proyecto</a><a href="/docs/auditoria">Auditoría</a><a href="/docs/openapi.json" download="tqm-openapi.json">OpenAPI JSON</a></nav>
+  </header>
+  <div id="doc-status" role="status" class="status">Cargando estado del contrato…</div>
+  <main class="guide verification">
+    <p class="eyebrow">API del alcance actual · sin cierres</p>
+    <h1>Verificación de la API</h1>
+    <p>Respuestas, validaciones y permisos contrastados con el código. Las pruebas utilizan datos ficticios y se repiten al guardar cambios.</p>
+    <section id="verification-state" class="verification-state" aria-live="polite">
+      <h2 id="verification-title">Cargando resultados…</h2>
+      <p id="verification-description">Consultando la última ejecución.</p>
+    </section>
+    <dl class="metrics" id="verification-metrics" hidden></dl>
+    <div class="verification-filters">
+      <label>Mostrar <select id="result-filter"><option value="all">Todas las comprobaciones</option><option value="failed">Solo fallos</option><option value="passed">Solo correctas</option></select></label>
+      <label>Tipo <select id="category-filter"><option value="all">Todos los tipos</option><option value="responses">Respuestas</option><option value="permissions">Permisos</option><option value="validation">Validaciones</option><option value="compatibility">Compatibilidad</option><option value="coverage">Cobertura</option><option value="isolation">Aislamiento</option></select></label>
+      <a href="/docs/verification.json" download="verificacion-api.json">Descargar informe</a>
+    </div>
+    <p id="result-count" aria-live="polite"></p>
+    <div class="results-scroll"><table class="verification-table"><caption>Resultados de la última ejecución</caption><thead><tr><th scope="col">Estado</th><th scope="col">Comprobación</th><th scope="col">Operación</th><th scope="col">Detalle</th></tr></thead><tbody id="verification-results"></tbody></table></div>
+    <section><h2>Qué cubre este resultado</h2><ul id="verification-limitations"><li>Los resultados aparecerán después de la primera ejecución.</li></ul><p>Un resultado correcto corresponde a estos escenarios concretos. Consulta también los <a href="/docs/auditoria">fallos conocidos de la auditoría</a>.</p></section>
+    <noscript>Activa JavaScript o descarga el informe JSON. Para ejecutar las pruebas: npm run docs:verify.</noscript>
+  </main>
+  <script src="/docs/app.js" defer></script>
+  <script src="/docs/verification.js" defer></script>
+</body>
+</html>

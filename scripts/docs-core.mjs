@@ -10,8 +10,8 @@ import { createSpec } from '../docs/api/openapi.mjs'
 export const ROOT = fileURLToPath(new URL('../', import.meta.url))
 export const OUTPUTS = ['docs/openapi.actual.json', 'docs/openapi.json']
 export const REVIEW_FILE = 'docs/reviewed-sources.json'
-export const WATCH_DIRECTORIES = ['api', 'src', 'docs/api', 'docs/ui']
-export const WATCH_FILES = ['package.json', 'package-lock.json', 'vite.config.js', 'vercel.json', 'docs/guia.md', REVIEW_FILE, 'PRODUCT.md', 'PANEL.md', 'PORTAL.md', 'DESIGN.md']
+export const WATCH_DIRECTORIES = ['api', 'src', 'docs/api', 'docs/ui', 'scripts/contracts']
+export const WATCH_FILES = ['package.json', 'package-lock.json', 'vite.config.js', 'vercel.json', 'docs/guia.md', REVIEW_FILE, 'PRODUCT.md', 'PANEL.md', 'PORTAL.md', 'DESIGN.md', 'scripts/docs.mjs', 'scripts/docs-core.mjs', 'scripts/docs-server.mjs', 'scripts/docs-vite.mjs']
 const METHODS = ['get', 'head', 'post', 'put', 'patch', 'delete', 'options', 'trace']
 const hash = value => createHash('sha256').update(value).digest('hex')
 export const sourceFingerprint = value => hash(value.replace(/\r\n?/g, '\n'))
@@ -110,7 +110,7 @@ export function coverageErrors(spec) {
 }
 
 // OpenAPI 3.0 usa límites exclusivos booleanos; JSON Schema/Ajv usa el número.
-function exampleSchema(value) {
+export function exampleSchema(value) {
   if (!value || typeof value !== 'object') return value
   if (Array.isArray(value)) return value.map(exampleSchema)
   const result = Object.fromEntries(Object.entries(value).map(([key, child]) => [key, exampleSchema(child)]))

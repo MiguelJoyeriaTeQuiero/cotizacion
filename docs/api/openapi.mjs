@@ -32,6 +32,9 @@ export function createSpec({ complete = false, version = '0.1.0', sourceState = 
   if (!complete) {
     delete selectedSchemas.Error.properties.cierre
     delete selectedSchemas.Error.properties.revalorizado
+    // Solo los devuelve la creación de un cierre fuera de horario.
+    delete selectedSchemas.Error.properties.codigo
+    delete selectedSchemas.Error.properties.horario
   }
   const pending = sourceState.pendingReview || []
   const description = [
@@ -40,7 +43,7 @@ export function createSpec({ complete = false, version = '0.1.0', sourceState = 
     'Documentación en español de la implementación existente. Los cambios propuestos en la auditoría no se presentan como ya implementados. Todos los ejemplos son sintéticos.',
     '**Autenticación:** cookies HttpOnly `tqm_admin` y `tqm_cliente`, sin Bearer. Las mutaciones requieren `Origin`. Las sesiones se obtienen en la aplicación; el campo Authorize de Swagger no puede establecer una cookie HttpOnly. El explorador local es de consulta: no ejecuta peticiones contra la API.',
     '**Convenciones:** JSON salvo documentos/PDF/CSV; importes EUR y pesos en gramos; fechas ISO 8601 salvo fetchedAt/t/credencialesEn en milisegundos Unix. Un POST puede ofrecer varias acciones: elegir el ejemplo y esquema correspondientes.',
-    '[Guía del proyecto, configuración y mantenimiento](/docs/guia) · [Auditoría y límites conocidos](/docs/auditoria) · [Descargar OpenAPI completo](/docs/openapi.json)',
+    '[Guía del proyecto, configuración y mantenimiento](/docs/guia) · [Verificación automática de la API](/docs/verificacion) · [Auditoría y límites conocidos](/docs/auditoria) · [Descargar OpenAPI completo](/docs/openapi.json)',
   ].join('\n\n')
   return {
     openapi: '3.0.3',
@@ -50,7 +53,7 @@ export function createSpec({ complete = false, version = '0.1.0', sourceState = 
     paths: selectedPaths,
     components: {
       securitySchemes: {
-        AdminCookie: { type: 'apiKey', in: 'cookie', name: 'tqm_admin', description: 'Cookie HttpOnly emitida por POST /api/admin/login.' },
+        AdminCookie: { type: 'apiKey', in: 'cookie', name: 'tqm_admin', description: 'Cookie HttpOnly emitida por POST /api/admin/login. Dos papeles: gerente, todo el panel; administracion, solo cierres y clientes, con 403 en las operaciones marcadas x-roles: [gerente] (fórmulas, historial, escenarios y series).' },
         PortalCookie: { type: 'apiKey', in: 'cookie', name: 'tqm_cliente', description: 'Cookie HttpOnly emitida por alta, entrar o restablecer en POST /api/portal/cuenta.' },
       },
       schemas: usedSchemas(selectedPaths, selectedSchemas),
